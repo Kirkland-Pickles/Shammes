@@ -493,14 +493,20 @@ ipcMain.handle('util:check-update', async () => {
     if (order < 0 || (order === 0 && !current[4])) return null;
     const version = available.slice(1, 4).join('.');
     const installer = assets?.find(({ name }) => [
-      `Shammes-windows-x64-${version}.exe`, `Shammes.Setup.${version}.exe`, `Shammes Setup ${version}.exe`,
+      `Shammes-windows-x64-${version}.exe`, `Shammes-windows-installer-${version}.exe`,
+      `Shammes.Setup.${version}.exe`, `Shammes Setup ${version}.exe`,
     ].includes(name));
-    const scope = app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && await installedScope(process.execPath);
+    const windowsBuild = app.isPackaged && process.platform === 'win32' && process.arch === 'x64';
+    const scope = windowsBuild && await installedScope(process.execPath);
+    const zip = windowsBuild && !scope && assets?.find(({ name }) => [
+      `Shammes-windows-x64-${version}.zip`, `Shammes-windows-portable-${version}.zip`,
+    ].includes(name));
     const canInstall = Boolean(scope && Number.isSafeInteger(installer?.size) && installer.size > 0
       && /^sha256:[a-f0-9]{64}$/.test(installer.digest));
     pendingUpdate = canInstall ? { scope, size: installer.size, digest: installer.digest,
       url: `${releasesUrl}/download/${latest}/${encodeURIComponent(installer.name)}` } : null;
-    return { version: latest, currentVersion, notes: body || '', canInstall, url: `${releasesUrl}/tag/${latest}` };
+    return { version: latest, currentVersion, notes: body || '', canInstall, url: `${releasesUrl}/tag/${latest}`,
+      zipUrl: zip ? `${releasesUrl}/download/${latest}/${zip.name}` : null };
   } catch { return null; }
 });
 ipcMain.handle('util:download-update', async (event) => {

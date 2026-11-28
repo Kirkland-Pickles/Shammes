@@ -3170,7 +3170,9 @@ function offerUpdate(update) {
     notes.appendChild(document.createElement(heading ? 'h3' : 'p')).textContent = heading?.[1] || line;
   }
   if (!notes.childElementCount) notes.textContent = 'Release notes are available on GitHub.';
-  $('#update-release').onclick = handleAction('Open release', () => window.api.openUrl(update.url));
+  const release = $('#update-release');
+  release.textContent = update.zipUrl ? 'Download ZIP' : 'View release';
+  release.onclick = handleAction(release.textContent, () => window.api.openUrl(update.zipUrl || update.url));
   const install = $('#update-install');
   const close = $('#update-close');
   const status = $('#update-status');
