@@ -464,6 +464,7 @@ function renderSources() {
   }
 }
 function openFolders() {
+  $('#library-import').hidden = libraryView() === 'desktop';
   renderSources();
   $('#page-add').showModal();
 }
@@ -751,7 +752,7 @@ function renderRows() {
       renderRows();
       $('#filter').focus();
     });
-    else if (S.steamFound && S.cfg.steam_user_id) renderEmptyLibrary(body, 'No games found.', 'Add games folder', openFolders);
+    else if (S.steamFound && S.cfg.steam_user_id) renderEmptyLibrary(body, 'No games found.', 'Add games', openFolders);
   }
   for (const row of visible) {
     const key = rowKey(row);
@@ -897,7 +898,7 @@ function steamDraftScope() {
 }
 function steamDraftKey(row) {
   // Executable identity survives a scanned folder becoming a Steam shortcut.
-  if (row.exe) return `exe:${folderKey(row.exe)}`;
+  if (row.exe) return `exe:${row.shortcutKey || folderKey(row.exe)}`;
   if (row.source === 'steam') return `steam:${row.steamAppid}`;
   if (row.source === 'shortcut' && row.appid != null) return `shortcut:${row.appid}`;
   return `folder:${folderKey(row.folder)}`;
@@ -909,6 +910,11 @@ function insideGameFolder(file, folder) {
 }
 function steamDraftKeys(row) {
   const key = steamDraftKey(row);
+  const legacy = row.exe && `exe:${folderKey(row.exe)}`;
+  if (legacy && legacy !== key && S.cfg.steam_art_drafts?.[steamDraftScope()]?.[legacy]
+      && !S.rows.some(other => other !== row && other.exe && folderKey(other.exe) === folderKey(row.exe))) {
+    return [key, legacy];
+  }
   if (row.source !== 'steam' || !row.startDir) return [key];
   // Older scanned choices remain readable without migrating config on Refresh.
   const drafts = S.cfg.steam_art_drafts?.[steamDraftScope()] || {};
@@ -996,7 +1002,7 @@ async function syncSteamLibrary(entries, installed) {
   const keep = new Map();
   for (const r of S.rows) {
     if (r.source === 'folder') continue;
-    keep.set(r.source === 'steam' ? `steam:${r.steamAppid}` : `${r.source}:${(r.exe || r.display).toLowerCase()}`, r);
+    keep.set(r.source === 'steam' ? `steam:${r.steamAppid}` : r.shortcutKey || folderKey(r.exe || r.display), r);
   }
   S.rows = S.rows.filter((r) => r.source === 'folder');
   S.ownedAppids = new Set(installed.map((g) => g.appid));
@@ -1004,8 +1010,8 @@ async function syncSteamLibrary(entries, installed) {
   for (const e of entries) {
     const exe = String(e.exe || '').replace(/^"|"$/g, '');
     const name = String(e.appName || '(unnamed)');
-    const old = keep.get(`shortcut:${(exe || name).toLowerCase()}`);
     const folder = `shortcut://${e.appid ?? e.index}`;
+    const old = keep.get(e.shortcutKey || folderKey(exe || name));
     const sgdbId = old?.sgdbId || S.cfg.sgdb_map?.[folderKey(folder)] || S.cfg.sgdb_cache?.[folderKey(folder)] || null;
     let query = name;
     let steamAppid = null;
@@ -1016,7 +1022,7 @@ async function syncSteamLibrary(entries, installed) {
     const startDir = String(e.startDir || parentDir(exe));
     S.rows.push({
       folder, folderName: name, display: name,
-      exe: exe || null, startDir, launchOptions: e.launchOptions || '',
+      exe: exe || null, shortcutKey: e.shortcutKey, startDir, launchOptions: e.launchOptions || '',
       candidates: exe ? [{ path: exe, size: 0, depth: 0, score: 0, reason: 'existing shortcut' }] : [],
       score: 0, reason: 'already in Steam as a non-Steam shortcut', query,
       steamAppid, idMethod: 'shortcut', confidence: 0.5, source: 'shortcut',
@@ -1049,7 +1055,7 @@ async function syncSteamLibrary(entries, installed) {
     .sort((a, b) => folderKey(b.startDir).length - folderKey(a.startDir).length);
   for (const row of S.rows) {
     if (row.source !== 'shortcut' || !row.exe) continue;
-    const key = folderKey(row.exe);
+    const key = row.shortcutKey || folderKey(row.exe);
     if (!shortcutByExe.has(key)) shortcutByExe.set(key, row);
   }
   S.rows = S.rows.filter((row) => {
@@ -1214,7 +1220,7 @@ async function refreshSteamState(entries) {
     renderRows();
     return; // Steam not configured yet - fine on first run
   }
-  const byExe = new Map(entries.map((e) => [String(e.exe).replace(/^"|"$/g, '').toLowerCase(), e]));
+  const byExe = new Map(entries.map((e) => [e.shortcutKey || folderKey(String(e.exe).replace(/^"|"$/g, '')), e]));
   const byAppid = new Map(entries.map((e) => [Number(e.appid), e]));
   for (const r of S.rows) {
     if (r.source !== 'folder') continue; // steam-native rows carry their own flags
@@ -1223,7 +1229,7 @@ async function refreshSteamState(entries) {
     r.managed = false;
     r.shortcutIdx = null;
     r.appid = null;
-    const hit = known || (r.exe && byExe.get(String(r.exe).toLowerCase()));
+    const hit = known || (r.exe && byExe.get(folderKey(r.exe)));
     if (hit) {
       r.inSteam = true;
       r.managed = !!hit.managed;
@@ -1286,7 +1292,7 @@ async function doClear() {
     { confirmText: 'Clear' })) return;
   const entries = await window.api.steamRead();
   const byAppid = new Map(entries.map((entry) => [Number(entry.appid), entry]));
-  const byExe = new Map(entries.map((entry) => [folderKey(String(entry.exe || '').replace(/^"|"$/g, '')), entry]));
+  const byExe = new Map(entries.map((entry) => [entry.shortcutKey || folderKey(String(entry.exe || '').replace(/^"|"$/g, '')), entry]));
   const patch = Object.fromEntries(['title_map', 'exe_map', 'sgdb_map', 'sgdb_cache', 'steam_launch']
     .map((key) => [key, { ...S.cfg[key] }]));
   const resets = [];
@@ -1328,7 +1334,7 @@ async function doClear() {
   const folderExes = new Set(S.rows.filter((row) => row.source === 'folder' && row.exe).map((row) => folderKey(row.exe)));
   const unique = new Map();
   S.rows = S.rows.filter((row) => {
-    const key = row.exe && folderExes.has(folderKey(row.exe)) ? `exe:${folderKey(row.exe)}` : rowKey(row);
+    const key = row.exe && folderExes.has(folderKey(row.exe)) ? `exe:${row.shortcutKey || folderKey(row.exe)}` : rowKey(row);
     const existing = unique.get(key);
     if (!existing) { unique.set(key, row); return true; }
     return false;
@@ -1343,7 +1349,7 @@ function rowPayload(r) {
     launchOptions: r.launchOptions, sgdbId: r.sgdbId, art: r.art,
     source: r.source, shortcutIdx: r.shortcutIdx, appid: r.appid, steamAppid: r.steamAppid,
     ...(r.logoPosition !== undefined ? { logoPosition: r.logoPosition } : {}),
-    launchSettings: S.cfg.steam_launch?.[folderKey(r.folder)],
+    ...(r.addOnly ? { addOnly: true } : { launchSettings: S.cfg.steam_launch?.[folderKey(r.folder)] }),
   };
 }
 
@@ -1447,7 +1453,7 @@ async function applyToSteam(targetRows) {
         original.pendingArt = !!row.failedKinds?.length || original.logoPosition !== undefined;
         original.artApplied ||= !!row.appliedKinds?.length; }
     }
-    await saveSteamDrafts([...eligible, ...native], draftKeys);
+    if (!eligible.every(row => row.addOnly) || native.length) await saveSteamDrafts([...eligible, ...native], draftKeys);
     renderRows();
     const failed = artworkFailed;
     const changed = added + updated + artworkSaved;
@@ -1521,7 +1527,7 @@ async function doPruneMissing() {  let stale;
   if (!await confirmDlg('Prune missing games',
     `${stale.length} shortcut(s) the app added point at exes that no longer exist:\n\n${names}\n\nRemove them? Art files are left alone. Steam will close and reopen if it is running.`)) return;
   const { removed, backup, warning } = await window.api.steamRemove({
-    rows: stale.map((s) => ({ display: s.display, exe: s.exe })),
+    rows: stale,
   });
   await refreshSteamState();
   await syncSteamLibrary();
@@ -1712,7 +1718,7 @@ function renderDesktop() {
       renderDesktop();
       $('#desktop-filter').focus();
     });
-    else renderEmptyLibrary(body, 'No games found for Windows shortcuts.', 'Add games folder', openFolders);
+    else renderEmptyLibrary(body, 'No games found for Windows shortcuts.', 'Add games', openFolders);
   }
   for (const row of visible) {
     const members = desktopMembers(row);
@@ -3308,6 +3314,27 @@ function wireWorkspace() {
       await showLibrary();
     });
   }
+  $('#import-games').onclick = handleAction('Import games', async () => {
+    const dialog = $('#page-add');
+    const button = $('#import-games');
+    const source = $('#import-source');
+    source.disabled = true;
+    button.disabled = true;
+    try {
+      const [games, entries] = await Promise.all([window.api.findLibraryGames(source.value), window.api.steamRead()]);
+      if (!dialog.open || libraryView() === 'desktop') return;
+      const existing = new Set(entries.map(entry => entry.shortcutKey));
+      const rows = games.filter(game => !existing.has(game.shortcutKey)).map(game => ({
+        folder: `${source.value}://${game.id}`, display: game.displayName, exe: game.exePath, startDir: game.startDir,
+        launchOptions: game.launchOptions, source: 'folder', art: {}, addOnly: true,
+      }));
+      if (!rows.length) { toast(games.length ? 'These games are already in Steam.' : `No installed games found in ${source.selectedOptions[0].text}.`); return; }
+      if (S.loadingLibrary) await loadLibrary();
+      if (!dialog.open || S.applyingSteam) return;
+      dialog.close();
+      openReview('library', rows);
+    } finally { source.disabled = button.disabled = false; }
+  });
   $('#find-overlooked').onclick = handleAction('Find missing games', async () => {
     if (!S.cfg.games_roots?.some(Boolean)) {
       toast('Add a game folder before searching for launchers.');
@@ -3338,13 +3365,13 @@ function missingShortcuts(destination) {
 function reviewScope(destination) {
   return destination === 'desktop' ? String(S.cfg.desktop_destination || 'desktop') : steamDraftScope();
 }
-function openReview(destination) {
+function openReview(destination, imports) {
   if (S.applyingSteam || S.loadingLibrary || S.desktop.busy) return;
-  const rows = reviewCandidates(destination);
-  const optional = missingShortcuts(destination);
+  const rows = imports ? [] : reviewCandidates(destination);
+  const optional = imports || missingShortcuts(destination);
   if (!rows.length && !optional.length) { toast('Save artwork or shortcut changes first.'); return; }
   S.review = { destination, scope: reviewScope(destination), rows: [...rows, ...optional],
-    savedCount: rows.length, included: new Set(rows) };
+    imports, savedCount: rows.length, included: new Set(rows) };
   const panel = $('#page-review');
   panel.showModal();
   renderReview();
@@ -3428,7 +3455,7 @@ function renderReview() {
 }
 function closeReview(remember = true) {
   if (!S.review) return;
-  S.reviewReturn = remember ? S.review.destination : null;
+  S.reviewReturn = remember && !S.review.imports ? S.review.destination : null;
   S.review = null;
   const feedback = $('#toast');
   if ($('#page-review').contains(feedback)) document.body.append(feedback);
@@ -3506,7 +3533,7 @@ function wireReview() {
   $('#review-apply').onclick = handleAction('Apply reviewed changes', async () => {
     const review = S.review;
     if (!review || !review.included.size || S.applyingSteam || S.desktop.busy) return;
-    const live = review.destination === 'desktop' ? desktopCards() : S.rows;
+    const live = review.imports || (review.destination === 'desktop' ? desktopCards() : S.rows);
     if (review.scope !== reviewScope(review.destination) || [...review.included].some(row => !live.includes(row))) {
       $('#review-status').textContent = 'The library or destination changed. Go back and review the current games before applying.';
       $('#review-apply').disabled = true;
@@ -3517,6 +3544,7 @@ function wireReview() {
       if (review.destination === 'desktop') await applyDesktopShortcuts([...review.included], { reviewed: true });
       else await doAddToSteam([...review.included]);
       closeReview(false);
+      if (review.imports) await loadLibrary(true);
     } finally { $('#page-review').inert = $('#page-nav').inert = false; }
   });
 }

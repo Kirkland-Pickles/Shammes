@@ -139,7 +139,7 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .cover-fallback span { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12pt; font-weight: 600; letter-spacing: .08em; text-overflow: ellipsis; }
 .cover-fallback[hidden] { display: none; }
 .game-card-copy { display: grid; gap: 5px; min-width: 0; padding: 2px 3px 4px; }
-.game-name { display: -webkit-box; min-width: 0; overflow: hidden; color: var(--fg); font-size: 9pt; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.game-name { display: -webkit-box; min-width: 0; overflow: hidden; color: var(--fg); font-size: 9pt; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .game-meta { display: grid; gap: 2px; min-width: 0; color: var(--muted); font-size: 8.5pt; overflow-wrap: anywhere; }
 .game-state { color: var(--green); }
 .game-state.pending { color: var(--accent); }
@@ -160,8 +160,8 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .launcher-candidates > summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .launcher-candidates.has-alternatives > summary { cursor: pointer; }
 .launcher-candidates.has-alternatives > summary:hover, .launcher-candidates[open] > summary { background: var(--panel-raised); }
-.launcher-candidates.has-alternatives > summary::after { content: ''; width: 6px; height: 6px; flex: 0 0 auto; border: solid var(--muted); border-width: 0 1px 1px 0; transform: translateY(-2px) rotate(45deg); }
-.launcher-candidates[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.launcher-candidates.has-alternatives > summary::after, #import-source::picker-icon { content: ''; width: 6px; height: 6px; flex: 0 0 auto; border: solid var(--muted); border-width: 0 1px 1px 0; transform: translateY(-2px) rotate(45deg); }
+.launcher-candidates[open] > summary::after, #import-source:open::picker-icon { transform: translateY(2px) rotate(225deg); }
 .choice-list { display: grid; min-width: 0; max-height: 184px; margin-top: 4px; overflow: auto; scrollbar-width: thin; border: 1px solid var(--border); border-radius: var(--cover-radius); background: var(--field); }
 .choice-list button { min-width: 0; min-height: 30px; padding: 5px 8px; border: 0; border-radius: 0; background: transparent; text-align: left; overflow-wrap: anywhere; }
 .choice-list button:hover:not(:disabled) { background: var(--panel-raised); }
@@ -312,6 +312,12 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .import-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .import-choice { display: grid; gap: 4px; align-content: start; padding: 10px 12px; text-align: left; }
 .import-choice small { color: var(--muted); font-size: 8.5pt; line-height: 1.4; }
+#import-source, #import-source::picker(select) { appearance: base-select; }
+#import-source { flex: 0 1 180px; align-items: center; }
+#import-source::picker(select) { max-height: 8rem; overflow-y: auto; scrollbar-width: thin; margin-block: 3px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--field); color: var(--fg); }
+#import-source option { padding: 4px 8px; }
+#import-source option::checkmark { display: none; }
+#import-source option:checked { background: var(--panel-raised); }
 #page-review, #review-list { scrollbar-width: none; }
 #review-list { flex: 1; min-height: 0; overflow: auto; }
 .review-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 8px 8px; }

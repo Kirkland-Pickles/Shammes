@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('api', {
   coverCachePut: (req) => ipcRenderer.invoke('cover:cache-put', req),
   // library ops (progress streams back on 'job:progress')
   scanStart: (req) => ipcRenderer.invoke('scan:start', req),
+  findLibraryGames: source => ipcRenderer.invoke('scan:library', source),
   findExecutables: (req) => ipcRenderer.invoke('scan:find-executables', req),
   matchAuto: (req) => ipcRenderer.invoke('match:auto', req),
   artDownload: (req) => ipcRenderer.invoke('art:download', req),

@@ -56,6 +56,39 @@ function native(art = {}, appid = 123) {
   return { source: 'steam', folder: `steam:${appid}`, steamAppid: appid, display: 'Game', sgdbId: 7, art };
 }
 
+it('imports a launch command once and preserves later Steam edits', async t => {
+  const env = main(t, {}, {}, { loadEntries: steam.loadEntries, saveEntries: steam.saveEntries });
+  const row = { source: 'folder', folder: 'gog://101', display: 'Fixture game', exe: 'C:/Games/bin/game.exe',
+    startDir: 'C:/Games', launchOptions: '-conf "game config"', addOnly: true };
+  const apply = () => env.invoke('steam:add', { rows: [{ ...row }], kinds: [] });
+  assert.equal((await apply()).added, 1);
+  const [entry] = steam.loadEntries(env.root, '1');
+  assert.deepEqual([entry.Exe, entry.StartDir, entry.LaunchOptions], ['"' + row.exe + '"', row.startDir, row.launchOptions]);
+  entry.LaunchOptions = '--user-edited';
+  steam.saveEntries(env.root, '1', [entry]);
+  assert.equal((await apply()).updated, 0);
+  assert.deepEqual(steam.loadEntries(env.root, '1'), [entry]);
+});
+
+it('keeps games that share a store launcher separate on import and reimport', async t => {
+  const env = main(t, {}, {}, { loadEntries: steam.loadEntries, saveEntries: steam.saveEntries });
+  const rows = ['One', 'Two'].map((display, i) => ({ source: 'folder', folder: 'ubisoft://' + i, display,
+    exe: path.join(env.root, 'upc.exe'), launchOptions: 'uplay://launch/' + i + '/0', addOnly: true }));
+  const apply = () => env.invoke('steam:add', { rows: structuredClone(rows), kinds: [] });
+  assert.equal((await apply()).added, 2);
+  assert.equal((await apply()).added, 0);
+  const before = steam.loadEntries(env.root, '1');
+  assert.deepEqual(before.map(e => e.LaunchOptions), rows.map(r => r.launchOptions));
+  const rename = { ...rows[0], addOnly: false, shortcutIdx: 0, appid: before[0].appid, display: 'Two' };
+  const result = await env.invoke('steam:add', { rows: [rename], kinds: [] });
+  assert.equal(result.rows.length, 0);
+  assert.match(result.lines.join(' '), /same Steam ID/);
+  assert.deepEqual(steam.loadEntries(env.root, '1'), before);
+  const stale = steam.findStaleShortcuts(before);
+  assert.equal((await env.invoke('steam:remove', { rows: stale.slice(1) })).removed, 1);
+  assert.deepEqual(steam.loadEntries(env.root, '1'), before.slice(0, 1));
+});
+
 it('saves art drafts and rejects stale accounts or save errors', async t => {
   let file;
   let failSave = false;

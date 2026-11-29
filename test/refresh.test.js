@@ -515,6 +515,20 @@ it('dedupes exact exes and keeps nearby games and saved choices', async () => {
   assert.equal(JSON.stringify(state.cfg), before);
 });
 
+it('restores an old launcher artwork draft only when one shortcut owns it', async () => {
+  const exe = 'c:\\ubisoft\\upc.exe';
+  const scope = JSON.stringify(['c:\\steam', '1']);
+  const entries = [1, 2].map(id => ({ exe, appid: id, appName: String(id), shortcutKey: exe + '\n' + id }));
+  for (const count of [1, 2]) {
+    const view = renderer({});
+    view.state.cfg = { steam_path: 'C:/Steam', steam_user_id: '1',
+      steam_art_drafts: { [scope]: { ['exe:' + exe]: { art: { grid: { file: 'cover.png' } } } } } };
+    view.context.entries = entries.slice(0, count);
+    await vm.runInContext('syncSteamLibrary(entries, [])', view.context);
+    for (const row of view.state.rows) assert.equal(row.art.grid?.file, count === 1 ? 'cover.png' : undefined);
+  }
+});
+
 it('dedupes native folders and restores drafts without roots', async () => {
   const scope = JSON.stringify(['c:\\steam', '1']);
   const originalKey = 'exe:d:\\steamlibrary\\steamapps\\common\\onimushawots\\onimushawots.exe';

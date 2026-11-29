@@ -233,9 +233,15 @@ function buildEntry({ appName, exePath, startDir, icon = '', launchOptions = '',
   };
 }
 
-function findByExe(entries, exePath) {
-  const target = String(exePath).replace(/^"|"$/g, '').toLowerCase();
-  return entries.findIndex((e) => String(e.Exe || '').replace(/^"|"$/g, '').toLowerCase() === target);
+function shortcutKey(exePath, args = '') {
+  const exe = String(exePath || '').replace(/^"|"$/g, '').replace(/\//g, '\\').toLowerCase();
+  const shared = /(?:^|\\)(?:epicgameslauncher|eadesktop|ealauncher|origin|upc|amazon games|itch-setup|playnite\.desktopapp)\.exe$/.test(exe);
+  return shared ? exe + '\n' + String(args || '').trim().replace(/^"([^"]+)"$/, '$1') : exe;
+}
+
+function findByExe(entries, exePath, args) {
+  const target = shortcutKey(exePath, args);
+  return entries.findIndex(e => shortcutKey(e.Exe, e.LaunchOptions) === target);
 }
 
 const MANAGED_TAG = 'Shammes';
@@ -246,7 +252,7 @@ function isManagedEntry(entry) {
 }
 
 function upsertEntry(entries, entry, preferredIndex = -1) {
-  let idx = findByExe(entries, entry.Exe);
+  let idx = findByExe(entries, entry.Exe, entry.LaunchOptions);
   const preferred = Number.isInteger(preferredIndex)
     && preferredIndex >= 0 && preferredIndex < entries.length
     && isManagedEntry(entries[preferredIndex]);
@@ -310,7 +316,7 @@ function artworkStem(steamPath, userId, row) {
   }
   const entries = loadEntries(steamPath, userId);
   const entry = row?.appid != null ? entries.find(e => Number(e.appid) === Number(row.appid))
-    : row?.exe ? entries[findByExe(entries, row.exe)] : null;
+    : row?.exe ? entries[findByExe(entries, row.exe, row.launchOptions)] : null;
   return entry ? gridStemFromEntry(entry) : row?.exe && row.display ? gridStemFor(quoteExe(row.exe), row.display) : null;
 }
 
@@ -333,7 +339,7 @@ function currentArtwork(steamPath, userId, row, kind, stock = false) {
   } else {
     const entries = loadEntries(steamPath, userId);
     entry = row.appid != null ? entries.find((e) => Number(e.appid) === Number(row.appid))
-      : row.exe ? entries[findByExe(entries, row.exe)] : null;
+      : row.exe ? entries[findByExe(entries, row.exe, row.launchOptions)] : null;
     stem = entry ? gridStemFromEntry(entry) : row.exe && row.display ? gridStemFor(quoteExe(row.exe), row.display) : null;
   }
   if (!stem) return null;
@@ -538,6 +544,7 @@ function findStaleShortcuts(entries) {
       index,
       display: String(entry.AppName || '(unnamed)'),
       exe: String(entry.Exe || '').replace(/^"|"$/g, ''),
+      launchOptions: entry.LaunchOptions || '',
     }));
 }
 
@@ -546,7 +553,7 @@ module.exports = {
   hasSteamExe, normalizeSteamPath, getUserPersonas, getActiveUserId,
   findSteamPath, shortcutsPath, gridDir,
   crc32, shortcutId, appidSigned, quoteExe,
-  loadEntries, backupShortcuts, buildEntry, findByExe, isManagedEntry, upsertEntry, saveEntries,
+  loadEntries, backupShortcuts, buildEntry, shortcutKey, findByExe, isManagedEntry, upsertEntry, saveEntries,
   gridStemFor, gridStemFromEntry, artDest, logoPosition, currentArtwork, clearConflictingExts, isSteamRunning,
   closeSteam, launchSteam, findStaleShortcuts,
   listInstalledGames, planPurge,

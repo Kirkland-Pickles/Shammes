@@ -10,6 +10,7 @@ if (app.isPackaged) Menu.setApplicationMenu(null);
 const store = require('./store');
 const steam = require('./steam');
 const scanner = require('./scanner');
+const { discoverLibrary } = require('./libraries');
 const resolveMod = require('./resolve');
 const strips = require('./strips');
 const sgdbMod = require('./sgdb');
@@ -156,7 +157,7 @@ ipcMain.handle('steam:read', () => {
   return steam.loadEntries(cfg.steam_path, cfg.steam_user_id)
     .map((e, i) => ({
       index: i, appid: e.appid, appName: e.AppName, exe: e.Exe,
-      startDir: e.StartDir, launchOptions: e.LaunchOptions, icon: e.icon, managed: steam.isManagedEntry(e),
+      shortcutKey: steam.shortcutKey(e.Exe, e.LaunchOptions), startDir: e.StartDir, launchOptions: e.LaunchOptions, icon: e.icon, managed: steam.isManagedEntry(e),
     }));
 });
 
@@ -545,6 +546,9 @@ app.on('will-quit', () => {
 
 // ------------------------------------------------------------------ scan
 let folderScanCache = null;
+ipcMain.handle('scan:library', async (_event, source) => (await discoverLibrary(source)).map(game => ({
+  ...game, shortcutKey: steam.shortcutKey(game.exePath, game.launchOptions),
+})));
 function scanFolders(req, force = false) {
   const roots = (req && Array.isArray(req.roots) ? req.roots : []).filter(Boolean);
   if (!roots.length) throw new Error('Scan needs at least one folder.');
@@ -965,7 +969,7 @@ async function downloadArtwork(req) {
     }
     const indexed = !isNative && row.shortcutIdx != null ? entries[row.shortcutIdx] : null;
     const hit = (indexed && (row.appid == null || Number(indexed.appid) === Number(row.appid)) ? indexed : null)
-      || (!isNative && row.exe && entries[steam.findByExe(entries, row.exe)]);
+      || (!isNative && row.exe && entries[steam.findByExe(entries, row.exe, row.launchOptions)]);
     const stem = isNative ? String(appid) : hit ? steam.gridStemFromEntry(hit)
       : (row.exe && row.display ? steam.gridStemFor(steam.quoteExe(row.exe), row.display) : null);
     if (!stem) {
@@ -1046,6 +1050,7 @@ async function addSteam(req) {
   let cfgChanged = false;
   const cfgUpdates = [];
   const journalUpdates = [];
+  const appliedRows = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i] || {};
     row.appliedKinds = [];
@@ -1055,7 +1060,11 @@ async function addSteam(req) {
       lines.push(`  ${row.display || '(unnamed)'}: skipped, no exe - not added.`);
       continue;
     }
-    const exactIdx = steam.findByExe(entries, row.exe);
+    const exactIdx = steam.findByExe(entries, row.exe, row.launchOptions);
+    if (row.addOnly && exactIdx >= 0) {
+      lines.push(`  ${row.display}: already in Steam.`);
+      continue;
+    }
     const indexed = row.shortcutIdx != null ? entries[Number(row.shortcutIdx)] : null;
     const preferredIdx = indexed && steam.isManagedEntry(indexed)
       && (row.appid == null || Number(indexed.appid) === Number(row.appid))
@@ -1069,16 +1078,17 @@ async function addSteam(req) {
       launchOptions: row.launchSettings?.launchOptions ?? (old ? old.LaunchOptions : row.launchOptions),
       tags: [steam.MANAGED_TAG],
     });
+    if (entries.some((e, index) => index !== oldIdx && (e.appid >>> 0) === (entry.appid >>> 0))) {
+      lines.push(`  ${row.display}: a shortcut with the same Steam ID already exists.`);
+      continue;
+    }
     const r = steam.upsertEntry(entries, entry, preferredIdx);
     if (r.conflict) {
-      const shortcut = entries[r.index];
-      row.shortcutIdx = r.index;
-      row.appid = shortcut.appid;
-      row.managed = true;
       lines.push(`  '${row.display}' skipped: that exe belongs to another shortcut`);
       continue;
     }
     const shortcut = entries[r.index];
+    appliedRows.push(row);
     if (row.source === 'shortcut') {
       const oldKey = store.folderKey(row.folder);
       const newKey = store.folderKey(`shortcut://${shortcut.appid}`);
@@ -1173,7 +1183,7 @@ async function addSteam(req) {
     try { store.save(cfg); }
     catch (e) { warning = `App settings could not be saved: ${e.message}`; }
   }
-  return { rows, lines, added, updated, artworkSaved, artworkFailed, warning };
+  return { rows: appliedRows, lines, added, updated, artworkSaved, artworkFailed, warning };
 }
 
 ipcMain.handle('steam:remove', (_e, req) => withSteamClosed(() => {
@@ -1191,7 +1201,7 @@ ipcMain.handle('steam:remove', (_e, req) => withSteamClosed(() => {
       }
     }
     if (idx < 0 && row.exe) {
-      const exact = steam.findByExe(entries, row.exe);
+      const exact = steam.findByExe(entries, row.exe, row.launchOptions);
       if (exact >= 0 && (row.source === 'shortcut' || steam.isManagedEntry(entries[exact]))) idx = exact;
     }
     if (idx >= 0) idxs.push(idx);

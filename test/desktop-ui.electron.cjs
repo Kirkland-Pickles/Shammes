@@ -223,10 +223,39 @@ async function executableSearch() {
   });
 }
 
+async function gogImport() {
+  const fs = require('node:fs/promises');
+  const { discoverGog } = require('../src/main/gog');
+  const dir = path.join(process.argv[2], 'GOG game');
+  const exe = path.join(dir, 'bin', 'game.exe');
+  await fs.mkdir(path.dirname(exe), { recursive: true });
+  await fs.writeFile(exe, '');
+  const task = { type: 'FileTask', isPrimary: true, path: 'bin/game.exe', workingDir: '.', arguments: '-conf "game config"' };
+  const registration = id => ({ PSChildName: id + '_is1', DisplayName: 'Fixture game', InstallLocation: dir });
+  for (const id of ['101', '102']) await fs.writeFile(path.join(dir, 'goggame-' + id + '.info'),
+    JSON.stringify({ rootGameId: '101', playTasks: [{ type: 'URLTask' }, task] }));
+  let applied;
+  await check('GOG import and Review', { handlers: {
+    'scan:library': () => discoverGog(['101', '102', '101', '103'].map(registration)),
+    'steam:add': req => { applied = req.rows; return { rows: applied, lines: [], added: 1, updated: 0, artworkSaved: 0 }; },
+  } }, async ({ click, wait, run }) => {
+    await click('#add-folders');
+    await click('#import-games');
+    await wait("document.querySelector('#page-review').open");
+    assert.equal(await run("document.querySelectorAll('.review-row').length"), 1);
+    assert.equal(await run("document.querySelector('#review-apply').disabled"), true);
+    await click('.review-row input');
+    await click('#review-apply');
+    await wait(() => !!applied);
+    assert.deepEqual([applied[0].exe, applied[0].startDir, applied[0].launchOptions], [exe, dir, task.arguments]);
+  });
+}
+
 app.whenReady().then(async () => {
   await steamArtwork();
   await windowsShortcuts();
   await executableSearch();
+  await gogImport();
   console.log('Desktop fixture checks passed');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });
