@@ -401,51 +401,47 @@ it('loads the active art tab once and ignores stale replies', async () => {
   assert.deepEqual(requests.map(({ req }) => [req.kind, req.page]), [['grid', 0], ['hero', 0]]);
 });
 
-it('shuffles later artwork pages without repeating or replacing manual choices', async () => {
+it('Find fills gaps and Random replaces picks, including from later pages', async () => {
   const pages = [];
+  const manual = { url: 'manual' };
   const { context, state } = renderer({
-    artCurrent: async () => null,
-    artList: async ({ sgdbId, kind, page }) => {
-      assert.equal(kind, 'grid');
-      pages.push([sgdbId, page]);
-      if (sgdbId === 8) return [{ url: 'new-match' }];
+    artCurrent: async ({ kind, stock }) => kind === 'logo' && !stock ? { file: 'custom.png' } : null,
+    artList: async ({ kind, page }) => {
+      if (kind !== 'grid') return [{ url: kind }];
+      pages.push(page);
       return page === 0 ? Array.from({ length: 30 }, (_, i) => ({ url: i ? 'b' : 'a' })) : [{ url: 'c' }];
     },
   });
   vm.runInContext('renderArtTabs = () => {}; loadArtTabs = async () => {};', context);
   state.cfg = { api_key: 'fixture' };
-  const manual = { url: 'manual' };
   const modal = state.modal = { sgdbId: 7, row: { source: 'steam' }, games: [], finderClicks: 0,
-    sel: { wide: manual, hero: manual, logo: manual, icon: manual } };
-  const click = () => vm.runInContext('findArtworkForGame()', context);
-  for (const expected of ['a', 'b', 'c']) {
-    await click();
-    assert.equal(modal.sel.grid.url, expected);
-  }
-  assert.deepEqual(pages, [[7, 0], [7, 1]]);
-  await click();
-  assert.notEqual(modal.sel.grid.url, 'c');
-  modal.sgdbId = 8;
-  await click();
-  assert.equal(modal.sel.grid.url, 'new-match');
+    sel: { wide: manual, hero: manual, icon: manual } };
+  const click = shuffle => vm.runInContext('findArtworkForGame(' + shuffle + ')', context);
+  await click(false);
+  await click(false);
+  assert.equal(modal.sel.grid.url, 'a');
   assert.equal(modal.sel.hero, manual);
-  modal.sel.grid = manual;
-  modal.sgdbId = 9;
-  await click();
-  assert.equal(modal.sel.grid, manual);
-  assert.equal(modal.sel.hero, manual);
-  assert.deepEqual(pages, [[7, 0], [7, 1], [8, 0]]);
+  assert.equal(modal.sel.logo, undefined);
+  await click(true);
+  assert.equal(modal.sel.hero.url, 'hero');
+  assert.equal(modal.sel.logo.url, 'logo');
+  const firstShuffle = modal.sel.grid.url;
+  await click(true);
+  assert.deepEqual(new Set([firstShuffle, modal.sel.grid.url]), new Set(['b', 'c']));
+  assert.deepEqual(pages, [0, 1]);
 });
 
-it('finds another Windows icon after a manual pick', async () => {
-  const manual = { id: 1, url: 'manual' };
+it('keeps a manual icon on Find and picks randomly on the first Random click', async () => {
+  const manual = { url: 'manual' };
   const alternative = { id: 2, url: 'alternative' };
-  const { context, state } = renderer({ artList: async () => [manual, alternative] });
-  vm.runInContext('renderArtTabs = () => {}; loadArtTabs = async () => {};', context);
+  const { context, state } = renderer({ artList: async () => [{ ...manual, id: 1 }, { id: 3, url: 'other' }, alternative] });
+  vm.runInContext('renderArtTabs = () => {}; loadArtTabs = async () => {}; Math.random = () => 0.9;', context);
   state.cfg = { api_key: 'fixture' };
   const modal = state.modal = { sgdbId: 7, row: { source: 'desktop', iconChoice: manual }, games: [],
     finderClicks: 0, sel: { icon: manual } };
   await vm.runInContext('findArtworkForGame()', context);
+  assert.equal(modal.sel.icon, manual);
+  await vm.runInContext('findArtworkForGame(true)', context);
   assert.equal(modal.sel.icon, alternative);
 });
 

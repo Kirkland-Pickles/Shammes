@@ -2029,9 +2029,9 @@ async function openArtModal(row, focusKind) {
   $('#art-title').textContent = row.display;
   $('.thumbScroll').scrollTop = 0;
   const desktop = row.source === 'desktop';
-  $('#art-find-for-me').hidden = !S.cfg.api_key;
-  $('#art-find-for-me').disabled = false;
-  $('#art-find-for-me').textContent = desktop ? 'Find an icon for me' : 'Find artwork for me';
+  $('#art-finder').hidden = !S.cfg.api_key;
+  $('#art-find-for-me').disabled = $('#art-random').disabled = false;
+  $('#art-find-for-me').textContent = desktop ? 'Find missing icon' : 'Find missing artwork';
   $('#steam-game-settings').hidden = desktop;
   $('#desktop-game-settings').hidden = !desktop;
   $('#game-settings-title').textContent = row.source === 'steam' ? 'Game actions' : 'Shortcut settings';
@@ -2506,21 +2506,21 @@ async function stockArtwork(m, kind) {
 const FINDER_MAX_PAGES = 5;
 const finderArtworkKey = item => item.id || item.url;
 
-async function finderChoice({ sgdbId, kind, filters, previous, current = previous?.item, expand, allowAnimation = true }) {
+async function finderChoice({ sgdbId, kind, filters, previous, current, shuffle, expand, allowAnimation = true }) {
   const filterKey = JSON.stringify(filters);
   const cached = previous?.filterKey === filterKey ? previous : null;
   const pool = new Map(cached?.pool);
   const seen = new Set(cached?.seen);
   let query = cached?.query || filters;
   let nextPage = cached ? cached.nextPage : 0;
-  const currentKey = current && finderArtworkKey(current);
+  const isAlternative = image => !sameArtwork(image, current) && !(current?.id && current.id === image.id);
   const loadPage = async page => {
     const images = await window.api.artList({ sgdbId, kind, page, filters: query });
     for (const image of images) if (image.url) pool.set(finderArtworkKey(image), image);
     nextPage = images.length === ART_PAGE_SIZE && page + 1 < FINDER_MAX_PAGES ? page + 1 : null;
   };
   if (!cached || (expand && nextPage !== null)) await loadPage(nextPage);
-  const hasAlternative = () => [...pool.keys()].some(key => key !== currentKey);
+  const hasAlternative = () => [...pool.values()].some(isAlternative);
   if (JSON.stringify(query) === filterKey && nextPage === null && !hasAlternative()) {
     const defaults = defaultPickerFilters(kind);
     const relaxed = { ...filters, styles: undefined, mimes: undefined, dimensions: defaults.dimensions };
@@ -2533,12 +2533,12 @@ async function finderChoice({ sgdbId, kind, filters, previous, current = previou
       await loadPage(0);
     }
   }
-  const alternatives = [...pool.values()].filter(image => finderArtworkKey(image) !== currentKey);
+  const alternatives = [...pool.values()].filter(isAlternative);
   const unseen = alternatives.filter(image => !seen.has(finderArtworkKey(image)));
   if (!unseen.length && alternatives.length) seen.clear();
   const options = unseen.length ? unseen : alternatives;
-  const index = previous ? Math.floor(Math.random() * options.length) : 0;
-  const item = options[index] || previous?.item;
+  const index = shuffle ? Math.floor(Math.random() * options.length) : 0;
+  const item = options[index];
   if (!item) return null;
   seen.add(finderArtworkKey(item));
   return { sgdbId, item, pool, seen, nextPage, filterKey, query };
@@ -2547,7 +2547,8 @@ async function finderChoice({ sgdbId, kind, filters, previous, current = previou
 async function suggestArtwork(row, art, sgdbId, sgdbName, owned, shuffle, expand) {
   const desktop = row.source === 'desktop';
   const kinds = desktop ? ['icon'] : ART_TABS.map(([kind]) => kind);
-  const targets = kinds.filter(kind => desktop || owned[kind] || (!shuffle && !art[kind]));
+  const customIcon = desktop && (row.iconChoice || (row.icon && (folderKey(row.icon) !== folderKey(row.exe) || row.iconIndex)));
+  const targets = kinds.filter(kind => shuffle || (!art[kind] && !customIcon));
   if (!targets.length) return null;
   const payload = rowPayload(row);
   if (!sgdbId) {
@@ -2556,15 +2557,15 @@ async function suggestArtwork(row, art, sgdbId, sgdbName, owned, shuffle, expand
     ({ sgdbId, sgdbName } = match);
   }
   const choices = await Promise.allSettled(targets.map(async kind => {
-    if (!desktop && !owned[kind]) {
+    if (!desktop && !shuffle) {
       const request = { row: payload, kind, existsOnly: true };
       const current = await window.api.artCurrent(request);
       if (current && (row.source !== 'steam'
         || current.file !== (await window.api.artCurrent({ ...request, stock: true }))?.file)) return null;
     }
     const previous = owned[kind]?.sgdbId === sgdbId ? owned[kind] : null;
-    const current = desktop ? art[kind] || row.iconChoice : previous?.item;
-    return finderChoice({ sgdbId, kind, filters: pickerFilters(kind, row), previous, current, expand, allowAnimation: !desktop });
+    const current = art[kind] || (desktop ? row.iconChoice : null);
+    return finderChoice({ sgdbId, kind, filters: pickerFilters(kind, row), previous, current, shuffle, expand, allowAnimation: !desktop });
   }));
   const found = {};
   const failed = [];
@@ -2576,7 +2577,7 @@ async function suggestArtwork(row, art, sgdbId, sgdbName, owned, shuffle, expand
   return failed.length || Object.keys(found).length ? { sgdbId, sgdbName, art: found, failed } : null;
 }
 
-async function findArtworkForGame() {
+async function findArtworkForGame(shuffle = false) {
   const m = S.modal;
   const button = $('#art-find-for-me');
   if (!m || button.disabled || !S.cfg.api_key) return;
@@ -2584,36 +2585,34 @@ async function findArtworkForGame() {
   const id = m.sgdbId;
   if (m.finder && m.finder.id !== id) m.finderClicks = 0;
   const expand = ++m.finderClicks >= 3;
-  const shuffle = m.finder?.id === id;
-  const owned = Object.fromEntries(Object.entries(m.finder?.choices || {})
-    .filter(([kind, choice]) => m.sel[kind] === choice.item));
+  const owned = m.finder?.id === id ? m.finder.choices : {};
   const selected = { ...m.sel };
   const key = S.cfg.api_key;
   const search = m.search;
-  button.disabled = true;
-  artStatus(shuffle ? (desktop ? 'Shuffling the icon…' : 'Shuffling artwork…')
+  button.disabled = $('#art-random').disabled = true;
+  artStatus(shuffle ? (desktop ? 'Finding a random icon…' : 'Finding random artwork…')
     : desktop ? 'Looking for an icon…' : 'Finding artwork…');
   try {
     const result = await suggestArtwork(m.row, selected, id, m.row.sgdbName, owned, shuffle, expand);
     if (S.modal !== m || S.cfg.api_key !== key || m.search !== search
       || (m.sgdbId !== id && result?.sgdbId !== m.sgdbId)) return;
     if (!result) {
-      artStatus(shuffle || Object.keys(owned).length ? 'No other suggestions for the current filters.'
-        : desktop ? 'No icon suggestion found.' : 'No missing artwork found.');
+      artStatus(shuffle ? 'No other suggestions for the current filters.'
+        : desktop ? 'No missing icon found.' : 'No missing artwork found.');
       return;
     }
     const failed = ART_TABS.filter(([kind]) => result.failed.includes(kind)).map(([, label]) => label.toLowerCase());
     const failure = failed.length ? `Could not check ${desktop ? 'for an icon' : failed.join(', ')}.` : '';
     const tracked = { ...owned };
-    const additions = [];
+    let added = 0;
     for (const [kind, choice] of Object.entries(result.art)) {
       if (choice.filterKey !== JSON.stringify(pickerFilters(kind, m.row))) continue;
       if (m.sel[kind] !== selected[kind]) continue;
       tracked[kind] = choice;
-      if (m.sel[kind] !== choice.item) additions.push(kind);
+      m.sel[kind] = choice.item;
+      added++;
     }
-    if (!additions.length) {
-      if (shuffle) m.finder = { id, choices: tracked };
+    if (!added) {
       artStatus(failure || 'No other suggestions for the current filters.');
       return;
     }
@@ -2624,20 +2623,19 @@ async function findArtworkForGame() {
       m.games.push({ id: result.sgdbId, name: result.sgdbName });
     }
     $('#art-id').value = result.sgdbId;
-    for (const kind of additions) m.sel[kind] = tracked[kind].item;
     m.finder = { id: result.sgdbId, choices: tracked };
     renderArtTabs();
     const finishedSearch = m.search;
     await loadArtTabs();
     if (S.modal === m && m.search === finishedSearch) {
       const found = desktop ? (shuffle ? 'New icon suggestion ready.' : 'Icon suggestion ready.')
-        : `${shuffle ? 'Shuffled' : 'Found'} artwork for ${additions.length} type${additions.length === 1 ? '' : 's'}.`;
+        : `${shuffle ? 'Randomized' : 'Found'} artwork for ${added} type${added === 1 ? '' : 's'}.`;
       artStatus(`${found} Save to review.${failure ? ` ${failure}` : ''}`);
     }
   } catch (error) {
     if (S.modal === m) artStatus(`${desktop ? 'Icon' : 'Artwork'} search failed. ${error.message || error}`);
   } finally {
-    if (S.modal === m) button.disabled = false;
+    if (S.modal === m) button.disabled = $('#art-random').disabled = false;
   }
 }
 
@@ -2886,7 +2884,8 @@ async function artLoadId() {
 // ------------------------------------------------------------------ boot
 function wireToolbar() {
   renderSettingsCards();
-  $('#art-find-for-me').onclick = findArtworkForGame;
+  $('#art-find-for-me').onclick = () => findArtworkForGame();
+  $('#art-random').onclick = () => findArtworkForGame(true);
   document.addEventListener('click', event => {
     for (const menu of $$('#preferences[open], #art-filters[open]')) {
       if (!menu.contains(event.target) && !(menu.id === 'preferences' && event.target.closest('[data-setup=key], #art-key-settings'))) menu.open = false;

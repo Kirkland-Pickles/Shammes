@@ -506,7 +506,6 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .destination-tabs button { min-height: 30px; padding: 0 8px; border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); transition: color 120ms ease-out; }
 .destination-tabs button:hover:not(:disabled) { background: transparent; border-bottom-color: transparent; color: var(--fg); }
 .destination-tabs button[aria-pressed="true"], .destination-tabs button[aria-pressed="true"]:hover:not(:disabled) { border-bottom-color: var(--accent); color: var(--fg); }
-#art-find-for-me { align-self: start; }
 .outside-tools { flex: 0 0 calc(var(--outside-width) - 8px); }
 .outside-tools .toolbar-icon { display: grid; place-items: center; width: 31px; min-height: 31px; padding: 0; border: 0; background: transparent; }
 .outside-tools .toolbar-icon:hover { background: var(--panel-raised); }

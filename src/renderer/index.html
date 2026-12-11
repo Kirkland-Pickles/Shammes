@@ -184,7 +184,10 @@
       <div id="art-grid"></div>
       <section id="game-settings" hidden aria-labelledby="game-settings-title">
         <h3 id="game-settings-title" tabindex="-1">Game settings</h3>
-        <button class="btn sm" id="art-find-for-me" type="button" hidden>Find artwork for me</button>
+        <div class="row" id="art-finder" hidden>
+          <button class="btn sm" id="art-find-for-me" type="button">Find missing artwork</button>
+          <button class="btn sm" id="art-random" type="button">Random</button>
+        </div>
         <div id="steam-game-settings">
           <details class="launcher-editor"><summary>Name and launcher</summary>
             <label class="fld"><span>Name in Steam</span><input id="d-name" type="text"></label>
