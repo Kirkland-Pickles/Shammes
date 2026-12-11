@@ -36,9 +36,9 @@ const steamEditorRow = () => S.modal?.row.source !== 'desktop' ? S.modal?.row : 
 
 // ------------------------------------------------------------------ log/ui
 function log(line, library = 'library') {
-  const key = library === 'settings' ? libraryView() : library === 'desktop' ? 'desktop' : 'library';
+  const key = library === 'settings' ? libraryView() : library;
   const entry = `[${new Date().toLocaleTimeString('en-GB', { hour12: false })}] ${String(line)}`;
-  (S.logs ||= { library: [], desktop: [] })[key].push(entry);
+  ((S.logs ||= {})[key] ||= []).push(entry);
   if (libraryView() !== key) return;
   const box = $('#log');
   const div = document.createElement('div');
@@ -56,7 +56,15 @@ function renderLog() {
   }));
   box.scrollTop = box.scrollHeight;
 }
-function status(t) { $('#status').textContent = t; }
+function renderStatus() {
+  const view = libraryView();
+  $('#status').textContent = view === 'wallpaper' && wallpaperBrowse.image
+    ? wallpaperLoadingMessage : S.statusByView?.[view] || '';
+}
+function status(message, view = 'library') {
+  (S.statusByView ||= {})[view] = message;
+  if (libraryView() === view) renderStatus();
+}
 function setBar(cur_, total) {
   $('#fill').style.transform = `scaleX(${total > 0 ? cur_ / total : 0})`;
   // Hide bar when there's no job
@@ -145,7 +153,7 @@ function handleAction(name, fn) {
       const message = e?.message || String(e);
       setBar(0, 0);
       const feedback = `${name} failed: ${message}`;
-      status(`${name} failed.`);
+      status(`${name} failed.`, library);
       toast(feedback, log(feedback, library));
     });
   };
@@ -209,28 +217,44 @@ function applyTheme() {
 // ------------------------------------------------------------------ router
 // Back/Forward history for mouse navigation.
 function libraryView() {
+  if (S.cfg?.startup_library === 'wallpaper') return 'wallpaper';
   return S.cfg?.startup_library === 'desktop' ? 'desktop' : 'library';
 }
 async function showLibrary(switching = false) {
-  const desktop = libraryView() === 'desktop';
+  const view = libraryView();
+  const desktop = view === 'desktop';
+  const wallpaper = view === 'wallpaper';
   const load = desktop ? () => refreshDesktop(false) : loadLibrary;
   const reveal = () => {
     const tools = $('#page-nav');
-    const bar = $(desktop ? '#page-desktop .browse-tools' : '#page-library .browse-tools');
-    $('#steam-shortcut-actions').hidden = desktop;
+    const bar = $(`#page-${view} .browse-tools`);
+    $(`#page-${view} .library-head`).append($('#library-actions'));
+    $('.shortcut-location').hidden = !desktop;
+    updateHeaderActions();
+    renderStatus();
+    $('#steam-shortcut-actions').hidden = view !== 'library';
+    $('#add-folders').hidden = wallpaper;
+    $('#open-wallpaper-filters').hidden = !wallpaper;
     bar.append(tools);
     const outside = $('#library-tools');
     bar.parentElement.append(outside);
+    bar.parentElement.after($('#library-setup'));
     outside.hidden = false;
     tools.hidden = false;
-    for (const button of $$('#desktop-destination button')) button.setAttribute('aria-pressed', String(button.dataset.destination === (desktop ? 'desktop' : 'steam')));
+    for (const button of $$('#desktop-destination button')) button.setAttribute('aria-pressed', String(button.dataset.destination === (view === 'library' ? 'steam' : view)));
     $('#shortcut-location').value = S.cfg.desktop_destination || 'desktop';
     renderLibrarySetup();
-    $('#page-library').classList.toggle('on', !desktop);
+    $('#page-library').classList.toggle('on', view === 'library');
     $('#page-desktop').classList.toggle('on', desktop);
+    $('#page-wallpaper').classList.toggle('on', wallpaper);
     renderLog();
   };
   reveal();
+  if (wallpaper) {
+    if (!wallpaperBrowse.page && !wallpaperBrowse.loading) loadWallpapers(wallpaperBrowse.query);
+    return;
+  }
+  cancelWallpaperPreview();
   if (!switching) {
     if (desktop) renderDesktop(); else renderRows();
   }
@@ -252,7 +276,7 @@ function renderLibrarySetup() {
   const panel = $('#library-setup');
   const steamView = libraryView() === 'library';
   const needsSteam = steamView && (!S.steamFound || !S.cfg.steam_user_id);
-  const needsKey = !S.cfg.api_key && !keyNoticeDismissed;
+  const needsKey = libraryView() !== 'wallpaper' && !S.cfg.api_key && !keyNoticeDismissed;
   panel.hidden = !needsKey && !needsSteam;
   panel.innerHTML = '';
   if (panel.hidden) return;
@@ -267,7 +291,7 @@ function renderLibrarySetup() {
   const connect = $('#connect-steam', panel);
   if (connect) connect.onclick = openSteamSetup;
   const key = $('[data-setup="key"]', panel);
-  if (key) key.onclick = () => { $('#preferences').open = true; $('[data-r="key"]').focus(); };
+  if (key) key.onclick = () => { $('#preferences').open = true; $('#settings-cards [data-r="key"]').focus(); };
   const refresh = $('[data-setup="refresh"]', panel);
   if (refresh) refresh.onclick = handleAction('Check Steam', async () => { await detectSteam(); await showLibrary(); });
 }
@@ -347,14 +371,30 @@ function steamCard() {
   return d;
 }
 
+function keyEntry(provider, url) {
+  const entry = document.createElement('div');
+  entry.className = 'key-entry';
+  entry.innerHTML = `<div class="key-field"><input type="password" data-r="key" aria-label="${provider} API key" placeholder="paste key…" autocomplete="off">
+    <button type="button" class="btn sm key-eye" aria-label="Show API key" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div>
+    <button type="button" class="btn sm" data-r="get">Get key</button>`;
+  const input = $('input', entry);
+  const eye = $('.key-eye', entry);
+  eye.onclick = () => {
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    eye.setAttribute('aria-label', visible ? 'Hide API key' : 'Show API key');
+    eye.setAttribute('aria-pressed', String(visible));
+  };
+  $('[data-r="get"]', entry).onclick = () => window.api.openUrl(url);
+  return entry;
+}
+
 function keyCard() {
   const d = document.createElement('div');
   d.className = 'card settings-block';
   d.innerHTML = `<h3>SteamGridDB API key</h3>
-    <div class="key-entry"><div class="key-field"><input type="password" data-r="key" aria-label="SteamGridDB API key" placeholder="paste key…" autocomplete="off">
-    <button class="btn sm key-eye" data-r="show" aria-label="Show API key" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div>
-    <button class="btn sm" data-r="get">Get key</button></div>
     <div class="status-line key-feedback" data-r="status" role="status"></div>`;
+  $('h3', d).after(keyEntry('SteamGridDB', 'https://www.steamgriddb.com/profile/preferences/api'));
   const q = name => d.querySelector(`[data-r="${name}"]`);
   const input = q('key');
   input.value = S.cfg.api_key || '';
@@ -398,13 +438,6 @@ function keyCard() {
     validate();
   });
   if (input.value && !S.cfg.api_key_check) timer = setTimeout(validate, 650);
-  q('show').addEventListener('click', () => {
-    const visible = q('key').type === 'password';
-    q('key').type = visible ? 'text' : 'password';
-    q('show').setAttribute('aria-label', visible ? 'Hide API key' : 'Show API key');
-    q('show').setAttribute('aria-pressed', String(visible));
-  });
-  q('get').addEventListener('click', () => window.api.openUrl('https://www.steamgriddb.com/profile/preferences/api'));
   return d;
 }
 
@@ -701,14 +734,20 @@ function updateLibraryActions() {
   const pending = S.rows.filter((row) => row.pendingArt || row.pendingDetails).length;
   $('#library-pending').hidden = pending === 0;
   $('#library-pending').textContent = pending ? `${pending} ready to apply` : '';
+  $('#btn-clear').disabled = S.applyingSteam || S.loadingLibrary;
+  if (libraryView() === 'library') updateHeaderActions();
+}
+
+function updateHeaderActions() {
+  const view = libraryView();
+  const desktop = view === 'desktop';
+  const busy = desktop ? S.desktop.busy : view === 'library' && (S.applyingSteam || S.loadingLibrary);
+  const count = view === 'wallpaper' ? 0 : reviewCandidates(view).length;
+  const missingCount = view === 'wallpaper' ? 0 : missingShortcuts(view).length;
   const button = $('#btn-add');
-  const busy = S.applyingSteam || S.loadingLibrary;
-  const count = reviewCandidates('library').length;
-  const missingCount = missingShortcuts('library').length;
   button.disabled = busy || (!count && !missingCount);
-  $('#btn-clear').disabled = busy;
   button.textContent = count ? `Review ${count} change${count === 1 ? '' : 's'}`
-    : missingCount ? 'Add to Steam' : 'Review changes';
+    : missingCount ? (desktop ? 'Create shortcuts' : 'Add to Steam') : 'Review changes';
   $('#btn-refresh').disabled = busy;
 }
 
@@ -1262,8 +1301,6 @@ async function doRefresh() {
 }
 
 async function refreshLibrary(force = false) {
-  const button = $('#btn-refresh');
-  button.disabled = true;
   S.loadingLibrary = true;
   S.cardArtCache.clear();
   renderRows();
@@ -1280,7 +1317,6 @@ async function refreshLibrary(force = false) {
     status('Steam library refreshed.');
   } finally {
     S.loadingLibrary = false;
-    button.disabled = false;
     renderRows();
   }
 }
@@ -1607,9 +1643,19 @@ function saveDesktopDraft(row, update = row) {
 
 async function refreshDesktop(force = true) {
   const d = S.desktop;
+  if (d.loading) {
+    await d.loading;
+    return refreshDesktop(force);
+  }
   if (d.busy) return;
-  const key = JSON.stringify([S.cfg.games_roots, S.cfg.folder_depths, S.cfg.desktop_executables]);
+  const key = JSON.stringify([S.cfg.games_roots, S.cfg.folder_depths, S.cfg.steam_path, S.cfg.desktop_executables]);
   if (!force && d.loadedKey === key) return;
+  d.loading = readDesktop(force, key).finally(() => { d.loading = null; });
+  return d.loading;
+}
+
+async function readDesktop(force, key) {
+  const d = S.desktop;
   if (force) S.cardArtCache.clear();
   d.busy = true;
   renderDesktop();
@@ -1664,7 +1710,7 @@ async function refreshDesktop(force = true) {
     }
     result.warnings.forEach(line => log(line, 'desktop'));
     d.loadedKey = key;
-    status(d.rows.length ? 'Windows library refreshed.' : 'No Windows games found.');
+    status(d.rows.length ? 'Windows library refreshed.' : 'No Windows games found.', 'desktop');
   } finally { d.busy = false; renderDesktop(); }
 }
 
@@ -1689,13 +1735,10 @@ async function desktopCardCoverSource(row) {
 function renderDesktop() {
   const d = S.desktop;
   const visible = desktopVisible();
-  const reviewCount = reviewCandidates('desktop').length;
-  const missingCount = missingShortcuts('desktop').length;
-  $('#desktop-add').textContent = reviewCount ? `Review ${reviewCount} change${reviewCount === 1 ? '' : 's'}`
-    : missingCount ? 'Create shortcuts' : 'Review changes';
+  if (libraryView() === 'desktop') updateHeaderActions();
   const cards = desktopCards();
   $('#desktop-count').textContent = `${cards.length} game${cards.length === 1 ? '' : 's'}`;
-  const pending = reviewCount;
+  const pending = reviewCandidates('desktop').length;
   $('#desktop-pending').hidden = pending === 0;
   $('#desktop-pending').textContent = pending ? `${pending} ready to apply` : '';
   $('#desktop-grid-count').textContent = visible.length === cards.length ? '' : `${visible.length} game${visible.length === 1 ? '' : 's'} shown`;
@@ -1746,9 +1789,7 @@ function renderDesktop() {
     if (d.coverObserver) d.coverObserver.observe(tr);
     else loadCardCover(row, tr);
   }
-  for (const id of ['desktop-add', 'desktop-refresh']) $('#' + id).disabled = d.busy;
   $('#shortcut-location').disabled = d.busy;
-  $('#desktop-add').disabled ||= !reviewCount && !missingCount;
   $('#desktop-games').inert = d.busy && !d.applying;
   for (const id of ['desktop-hide']) $('#' + id).disabled = d.busy && !d.applying;
 }
@@ -1820,7 +1861,6 @@ async function renderDesktopIconChoices() {
 }
 
 function wireDesktop() {
-  $('#desktop-refresh').onclick = handleAction('Refresh Desktop', refreshDesktop);
   $('#desktop-filter').addEventListener('input', () => renderDesktop());
   $('#desktop-hide').addEventListener('change', () => renderDesktop());
   $('#desktop-games tbody').onclick = (e) => {
@@ -1830,7 +1870,6 @@ function wireDesktop() {
 
     openArtModal(row, e.target.closest('.game-open') ? 'icon' : 'manage');
   };
-  $('#desktop-add').onclick = () => openReview('desktop');
 }
 
 async function applyDesktopShortcuts(rowsOverride, options = {}) {
@@ -1842,7 +1881,7 @@ async function applyDesktopShortcuts(rowsOverride, options = {}) {
     const rows = desktopApplyRows(rowsOverride);
     if (!rows.length) return;
     const updates = rows.filter((row) => row.shortcut).length;
-    const title = rowsOverride ? $('#desktop-game-apply')?.textContent || $('#desktop-add').textContent : $('#desktop-add').textContent;
+    const title = (rowsOverride && $('#desktop-game-apply')?.textContent) || $('#btn-add').textContent;
     const creates = rows.length - updates;
     if (!options.reviewed && !await confirmDlg(title, `Create ${creates} shortcut${creates === 1 ? '' : 's'} and update ${updates} existing shortcut${updates === 1 ? '' : 's'}?`)) return;
     d.applying = true;
@@ -1862,7 +1901,7 @@ async function applyDesktopShortcuts(rowsOverride, options = {}) {
     }
     const refreshed = results.filter((result) => result.refreshed).length;
     const saved = results.filter(result => result.ok).length;
-    status(`${saved} shortcut${saved === 1 ? '' : 's'} saved, ${results.filter((result) => !result.ok && !result.refreshed).length} failed.`);
+    status(`${saved} shortcut${saved === 1 ? '' : 's'} saved, ${results.filter((result) => !result.ok && !result.refreshed).length} failed.`, 'desktop');
     if (refreshed) toast('Shortcut refreshed. Review changes and apply again.');
   } finally {
     d.busy = false; d.applying = false;
@@ -2343,21 +2382,19 @@ function wirePreviewZoom() {
   }).observe(box);
 }
 
-function wallpaperImageSize(image) {
-  const width = image.naturalWidth || image.width;
-  const height = image.naturalHeight || image.height;
-  const scale = Math.min(1, 8192 / Math.max(width, height), Math.sqrt(36_000_000 / (width * height)));
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+async function readWallpaperSource(src) {
+  return src.startsWith('data:') ? new Uint8Array(await (await fetch(src)).arrayBuffer()) : window.api.artWallpaperSource(src);
 }
-
-function encodeWallpaper(image) {
-  const { width, height } = wallpaperImageSize(image);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', .94);
+async function wallpaperBytes(preview) {
+  const bytes = preview.bytes || await readWallpaperSource(preview.image.src);
+  if ((bytes[0] === 0xff && bytes[1] === 0xd8) || (bytes[0] === 0x89 && bytes[1] === 0x50)) return bytes;
+  const bitmap = await createImageBitmap(new Blob([bytes]));
+  try {
+    if (bitmap.width * bitmap.height > 36_000_000) throw new Error('Image is too large to convert.');
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  } finally { bitmap.close(); }
 }
 
 const wallpaperFitNotes = {
@@ -2373,16 +2410,217 @@ function updateWallpaperSample() {
   $('#wallpaper-fit-note').textContent = wallpaperFitNotes[fit.value];
 }
 
-function openWallpaperOptions() {
-  const preview = S.modal?.preview;
+const wallpaperBrowse = { query: '', page: 0, loading: null, image: null };
+const wallpaperLoadingMessage = 'Loading full image…';
+let wallpaperPreview = null;
+
+function interleave(a, b, stride = 1) {
+  const mixed = [];
+  for (let i = 0; i * stride < a.length || i < b.length; i++) {
+    mixed.push(...a.slice(i * stride, (i + 1) * stride));
+    if (i < b.length) mixed.push(b[i]);
+  }
+  return mixed;
+}
+
+async function wallpaperGames(query) {
+  if (query) return (await window.api.sgdbSearch(query)).map(game => ({ sgdbId: game.id }));
+  const [featured, installed] = await Promise.all([
+    window.api.wallpaperFeaturedGames().catch(() => []),
+    S.rows.length ? [] : window.api.steamGames().catch(() => []),
+    refreshDesktop(false).catch(() => {}),
+  ]);
+  const local = [...S.rows, ...installed.map(game => ({ steamAppid: game.appid, display: game.name })),
+    ...S.desktop.rows];
+  const games = interleave(local, featured.map(steamAppid => ({ steamAppid })));
+  const seen = new Set();
+  return games.filter(game => {
+    const key = game.steamAppid ? 'steam:' + game.steamAppid : game.sgdbId ? 'sgdb:' + game.sgdbId : game.display;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+async function gameWallpapers(games, query, purity, dimensions) {
+  games ??= await wallpaperGames(query);
+  const remaining = games.slice(2);
+  const lists = await Promise.all(games.slice(0, 2).map(async game => {
+    const id = game.sgdbId || (game.steamAppid ? await window.api.sgdbBySteam(game.steamAppid)
+      : game.display && (await window.api.sgdbSearch(game.display))[0])?.id;
+    if (!id) return [];
+    const page = game.assetPage || 0;
+    const list = await window.api.artList({ sgdbId: id, kind: 'hero', page,
+      filters: { dimensions, static: true, animated: false, nsfw: purity.includes('nsfw'), epilepsy: false } });
+    if (list.length === ART_PAGE_SIZE) remaining.push({ sgdbId: id, assetPage: page + 1 });
+    return list.filter(item => purity.includes(item.nsfw ? 'nsfw' : 'sfw'));
+  }));
+  return { items: interleave(lists[0] || [], lists[1] || []), remaining, more: remaining.length > 0 };
+}
+
+const wallpaperHeroSizes = ART_DIMENSIONS.hero.map(resolution => {
+  const [width, height] = resolution.split('x').map(Number);
+  return { resolution, width, height };
+});
+
+function screenWallpapers(items, size, screen) {
+  if (!screen || size === 'any') return items;
+  const { width, height } = screen;
+  if (size === 'exact') return items.filter(i => i.width === width && i.height === height);
+  if (size === 'larger') return items.filter(i => i.width >= width && i.height >= height);
+  const score = i => Math.abs(Math.log(i.width / i.height / (width / height))) +
+    Math.max(0, Math.log(Math.max(width / i.width, height / i.height))) * 2;
+  return [...items].sort((a, b) => score(a) - score(b));
+}
+
+function cancelWallpaperPreview() {
+  if (!wallpaperBrowse.image) return;
+  if (!wallpaperBrowse.image.complete) wallpaperBrowse.image.removeAttribute('src');
+  wallpaperBrowse.image = null;
+  if ($('#toast').textContent === wallpaperLoadingMessage) $('#toast').classList.remove('show');
+  renderStatus();
+}
+
+async function previewGalleryWallpaper(item) {
+  cancelWallpaperPreview();
+  const image = wallpaperBrowse.image = new Image();
+  renderStatus();
+  toast(wallpaperLoadingMessage);
+  let objectUrl;
+  try {
+    const [bytes, display] = await Promise.all([readWallpaperSource(item.url), window.api.artWallpaperAvailable()]);
+    if (wallpaperBrowse.image !== image || libraryView() !== 'wallpaper') return;
+    objectUrl = URL.createObjectURL(new Blob([bytes]));
+    image.src = objectUrl;
+    await image.decode();
+    if (wallpaperBrowse.image !== image || libraryView() !== 'wallpaper') return;
+    if (!display) throw new Error('Desktop backgrounds are available on Windows.');
+    openWallpaperOptions({ image, display, bytes, objectUrl, kind: 'wallpaper' });
+    status('Preview ready.', 'wallpaper');
+  } catch (error) {
+    if (wallpaperBrowse.image === image) status(error.name === 'EncodingError'
+      ? 'Could not load the full image. Select it to try again.' : error.message, 'wallpaper');
+  } finally {
+    if (objectUrl && wallpaperPreview?.objectUrl !== objectUrl) URL.revokeObjectURL(objectUrl);
+    if (wallpaperBrowse.image === image) cancelWallpaperPreview();
+  }
+}
+
+async function loadWallpapers(query, page = 1, retryFailed = false) {
+  const browse = wallpaperBrowse;
+  const grid = $('#wallpaper-gallery');
+  const end = $('#wallpaper-end');
+  const retry = $('#wallpaper-retry');
+  const form = new FormData($('#wallpaper-filter-form'));
+  const selectedPurity = form.getAll('purity');
+  const category = form.getAll('category');
+  const key = $('#wallpaper-key-field input').value.trim();
+  const wallhaven = $('#wallpaper-wallhaven').checked;
+  const sgdb = $('#wallpaper-sgdb').checked;
+  const needsKey = wallhaven && selectedPurity.includes('nsfw') && !key;
+  $('#wallpaper-key-field').hidden = !wallhaven || !selectedPurity.includes('nsfw');
+  const wallPurity = needsKey ? selectedPurity.filter(value => value !== 'nsfw') : selectedPurity;
+  browse.query = query;
+  if (page === 1) {
+    cancelWallpaperPreview();
+    browse.page = 0;
+    browse.games = null;
+    browse.wallPage = wallhaven && wallPurity.length && category.length ? 1 : 0;
+    browse.purity = selectedPurity;
+    browse.moreSgdb = sgdb && !!S.cfg.api_key && selectedPurity.some(value => value !== 'sketchy');
+    browse.suggestions = [];
+    browse.errors = {};
+    browse.urls = new Set();
+    grid.replaceChildren();
+    $('#wallpaper-count').textContent = '';
+    grid.parentElement.scrollTop = 0;
+  }
+  const request = browse.loading = {};
+  browse.observer?.unobserve(end);
+  end.hidden = retry.hidden = true;
+  status('Loading wallpapers…', 'wallpaper');
+  try {
+    const selected = form.get('size');
+    const dimensions = /^(\d+)x(\d+)$/.exec(selected);
+    const size = dimensions ? 'exact' : selected;
+    const display = dimensions ? { width: Number(dimensions[1]), height: Number(dimensions[2]) }
+      : await window.api.artWallpaperAvailable();
+    if (browse.loading !== request) return;
+    const heroDimensions = screenWallpapers(wallpaperHeroSizes, size, display).map(hero => hero.resolution);
+    if (!heroDimensions.length) browse.moreSgdb = false;
+    const canLoad = source => retryFailed || !browse.errors[source]?.paused;
+    const [walls, games] = await Promise.allSettled([
+      browse.wallPage && canLoad('Wallhaven') ? window.api.searchWallpapers(query, browse.wallPage, size, display, { purity: wallPurity, category, key }) : null,
+      browse.moreSgdb && !browse.suggestions.length && canLoad('SteamGridDB')
+        ? gameWallpapers(browse.games, query, browse.purity, heroDimensions) : null,
+    ]);
+    if (browse.loading !== request) return;
+    for (const [source, result] of [['Wallhaven', walls], ['SteamGridDB', games]]) {
+      if (result.status === 'rejected') {
+        browse.errors[source] = { message: source + ': ' + result.reason.message, paused: !!browse.errors[source] };
+      } else if (result.value) delete browse.errors[source];
+    }
+    if (walls.value) browse.wallPage = walls.value.more ? browse.wallPage + 1 : 0;
+    if (games.value) {
+      browse.moreSgdb = games.value.more;
+      browse.games = games.value.remaining;
+      browse.suggestions.push(...screenWallpapers(games.value.items, size, display));
+    }
+    const wallItems = screenWallpapers(walls.value?.items || [], size, display);
+    const limit = !query && wallItems.length ? Math.ceil(wallItems.length / 3) : browse.suggestions.length;
+    const suggestions = browse.suggestions.splice(0, limit);
+    for (const item of interleave(wallItems, suggestions, 3)) {
+      if (browse.urls.has(item.url)) continue;
+      browse.urls.add(item.url);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'wallpaper-card';
+      button.setAttribute('aria-label', `Preview wallpaper ${item.id}, ${item.width} × ${item.height}`);
+      const image = new Image();
+      image.alt = '';
+      image.loading = 'lazy';
+      image.src = item.thumb;
+      const size = document.createElement('span');
+      size.textContent = `${item.width} × ${item.height}`;
+      button.append(image, size);
+      button.onclick = () => previewGalleryWallpaper(item);
+      grid.appendChild(button);
+    }
+    browse.page = page;
+    $('#wallpaper-count').textContent = `${grid.childElementCount} images`;
+    const errors = Object.values(browse.errors);
+    retry.hidden = !errors.length;
+    const moreWalls = browse.wallPage && !browse.errors.Wallhaven?.paused;
+    const moreGames = browse.moreSgdb && !browse.errors.SteamGridDB?.paused;
+    const advanced = walls.value || games.value || suggestions.length;
+    end.hidden = !advanced || !(moreWalls || moreGames || browse.suggestions.length);
+    if (!end.hidden) browse.observer.observe(end);
+    let message = errors.map(error => error.message).join(' ');
+    if (!message && needsKey) message = 'Enter a Wallhaven API key in Filters for NSFW results.';
+    if (!message && sgdb && !S.cfg.api_key) message = 'Add a SteamGridDB key in Settings.';
+    if (!message && !grid.childElementCount) message = !end.hidden ? 'Loading wallpapers…'
+      : wallhaven || sgdb ? 'No wallpapers found.' : 'Select a wallpaper source.';
+    status(message, 'wallpaper');
+  } catch (error) {
+    if (browse.loading !== request) return;
+    status('Could not load wallpapers. ' + String(error.message || error).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''), 'wallpaper');
+    retry.hidden = false;
+  } finally {
+    if (browse.loading === request) browse.loading = null;
+  }
+}
+
+function openWallpaperOptions(preview) {
   const dialog = $('#wallpaper-options');
   if (!preview?.display || dialog.open) return;
+  wallpaperPreview = preview;
+  dialog.classList.toggle('gallery-preview', preview.kind === 'wallpaper');
   const { width, height } = preview.display;
   const sample = $('.wallpaper-sample');
   const ratio = width / height;
   sample.style.aspectRatio = ratio;
-  sample.style.width = `min(100%, ${Math.min(372, 210 * ratio)}px)`;
-  sample.style.setProperty('--wallpaper-center-width', `${100 * wallpaperImageSize(preview.image).width / width}%`);
+  sample.style.width = preview.kind === 'wallpaper' ? `min(100%, ${48 * ratio}vh)` : `min(100%, ${Math.min(372, 210 * ratio)}px)`;
+  sample.style.setProperty('--wallpaper-center-width', `${100 * preview.image.naturalWidth / width}%`);
   $('img', sample).src = preview.image.src;
   $('#wallpaper-form').reset();
   $('#wallpaper-feedback').hidden = true;
@@ -2391,7 +2629,7 @@ function openWallpaperOptions() {
 }
 
 async function setPreviewWallpaper(fit) {
-  const preview = S.modal?.preview;
+  const preview = wallpaperPreview;
   const dialog = $('#wallpaper-options');
   const apply = $('#wallpaper-apply');
   const cancel = $('#wallpaper-cancel');
@@ -2399,23 +2637,17 @@ async function setPreviewWallpaper(fit) {
   const feedback = $('#wallpaper-feedback');
   if (!preview?.display || !dialog.open || apply.disabled || !Object.hasOwn(wallpaperFitNotes, fit)) return;
   apply.disabled = cancel.disabled = choices.disabled = true;
-  const active = () => S.modal?.preview === preview;
+  const active = () => wallpaperPreview === preview && dialog.open;
   feedback.textContent = 'Setting desktop background…';
   feedback.hidden = false;
   try {
-    let jpeg;
-    try { jpeg = encodeWallpaper(preview.image); }
-    catch (error) {
-      if (error.name !== 'SecurityError') throw error;
-      const bytes = await window.api.artWallpaperSource(preview.image.src);
-      const bitmap = await createImageBitmap(new Blob([bytes]));
-      try { jpeg = encodeWallpaper(bitmap); } finally { bitmap.close(); }
-    }
+    const bytes = await wallpaperBytes(preview);
     if (!active()) return;
-    await window.api.artSetWallpaper(preview.kind, jpeg, fit);
+    await window.api.artSetWallpaper(preview.kind, bytes, fit);
     if (active()) {
       dialog.close();
-      artStatus('Desktop background set.');
+      if (S.modal) artStatus('Desktop background set.');
+      else status('Desktop background set.', 'wallpaper');
     }
   } catch (error) {
     if (active()) feedback.textContent = `Could not set desktop background: ${error.message || error}`;
@@ -2905,8 +3137,6 @@ function wireToolbar() {
     dockToggle.setAttribute('aria-expanded', String(!collapsed));
     dockToggle.textContent = collapsed ? 'Show log' : 'Hide log';
   });
-  $('#btn-refresh').addEventListener('click', handleAction('Refresh', doRefresh));
-  $('#btn-add').addEventListener('click', () => openReview('library'));
   $('#btn-remove').addEventListener('click', handleAction('Shortcut removal', doRemoveFromSteam));
   $('#btn-prune').addEventListener('click', handleAction('Prune', doPruneMissing));
   $('#btn-clear').addEventListener('click', handleAction('Clear', doClear));
@@ -2974,7 +3204,7 @@ function wireToolbar() {
   $('#art-view-full').addEventListener('click', e => openArtPreview(S.modal?.sel[S.modal.tab], e.currentTarget));
   $('#art-preview-back').addEventListener('click', () => closeArtPreview(true));
   wirePreviewZoom();
-  $('#art-preview-wallpaper').addEventListener('click', openWallpaperOptions);
+  $('#art-preview-wallpaper').onclick = () => openWallpaperOptions(S.modal?.preview);
   const wallpaperForm = $('#wallpaper-form');
   wallpaperForm.addEventListener('change', updateWallpaperSample);
   wallpaperForm.addEventListener('submit', event => {
@@ -2987,7 +3217,11 @@ function wireToolbar() {
     if ($('#wallpaper-apply').disabled) event.preventDefault();
   });
   wallpaperOptions.addEventListener('close', () => {
-    if (!wallpaperOptions.open) $('.wallpaper-sample img').removeAttribute('src');
+    if (!wallpaperOptions.open) {
+      if (wallpaperPreview?.objectUrl) URL.revokeObjectURL(wallpaperPreview.objectUrl);
+      wallpaperPreview = null;
+      $('.wallpaper-sample img').removeAttribute('src');
+    }
   });
   const artGames = $('#art-games');
   artGames.addEventListener('change', async (e) => {
@@ -3049,7 +3283,7 @@ function wireToolbar() {
   $('#art-key-settings').addEventListener('click', () => {
     closeArtModal(false);
     $('#preferences').open = true;
-    $('[data-r="key"]')?.focus();
+    $('#settings-cards [data-r="key"]')?.focus();
   });
   $$('[data-logo-anchor]').forEach(button => {
     button.onclick = () => {
@@ -3234,7 +3468,7 @@ async function boot() {
   window.api.onNav(direction => moveNavigation(direction, 'app-command'));
   window.api.onProgress((p) => {
     setBar(p.current || 0, p.total || 0);
-    if (p.label) status(p.label);
+    if (p.label) status(p.label, S.desktop.applying ? 'desktop' : 'library');
   });
   await showLibrary();
   if (showIntro) {
@@ -3252,6 +3486,38 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function wireWorkspace() {
   wireReview();
+  $('#wallpaper-key-field').append(keyEntry('Wallhaven', 'https://wallhaven.cc/settings/account'));
+  const resolutions = ['1920x1080', '2560x1440', '3840x2160', '2560x1080', '3440x1440', '5120x1440', ...ART_DIMENSIONS.hero];
+  $('#wallpaper-resolutions').innerHTML = resolutions.map(size =>
+    `<label class="check"><input type="radio" name="size" value="${size}">${size.replace('x', ' × ')}</label>`).join('');
+  const results = $('.wallpaper-results');
+  const nextPage = (retryFailed = false) => {
+    if (libraryView() === 'wallpaper' && !wallpaperBrowse.loading) loadWallpapers(wallpaperBrowse.query, wallpaperBrowse.page + 1, retryFailed);
+  };
+  wallpaperBrowse.observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting) && !$('#wallpaper-end').hidden) nextPage();
+  }, { root: results });
+  $('#wallpaper-retry').onclick = () => nextPage(true);
+  const reloadWallpapers = () => loadWallpapers($('#wallpaper-search input').value.trim());
+  $('#wallpaper-wallhaven').onchange = $('#wallpaper-sgdb').onchange = reloadWallpapers;
+  $('#wallpaper-filters').onchange = ({ target }) => {
+    if (target.value === 'nsfw' && target.name === 'purity' && $('#wallpaper-wallhaven').checked && !$('#wallpaper-key-field input').value.trim()) {
+      $('#wallpaper-key-field').hidden = !target.checked;
+      return;
+    }
+    reloadWallpapers();
+  };
+  $('#wallpaper-filter-form').onreset = () => queueMicrotask(reloadWallpapers);
+  $('#wallpaper-filters').onclose = () => {
+    const nsfw = $('#wallpaper-filter-form [value=nsfw]').checked;
+    if ($('#wallpaper-sgdb').checked && S.cfg.api_key && nsfw !== wallpaperBrowse.purity?.includes('nsfw')) reloadWallpapers();
+  };
+  $('#wallpaper-search').onsubmit = $('#wallpaper-filters').onsubmit = event => { event.preventDefault(); reloadWallpapers(); };
+  $('#btn-refresh').onclick = handleAction('Refresh', () => {
+    if (libraryView() === 'wallpaper') return reloadWallpapers();
+    return libraryView() === 'desktop' ? refreshDesktop() : doRefresh();
+  });
+  $('#btn-add').onclick = () => openReview(libraryView());
   const preferences = $('#preferences');
   preferences.addEventListener('toggle', handleAction('Check Steam accounts', async () => {
     if (!preferences.open || S.applyingSteam || S.loadingLibrary) return;
@@ -3271,6 +3537,11 @@ function wireWorkspace() {
   $('#intro-continue').onclick = () => intro.close();
   $('#intro-add-folders').onclick = () => { intro.close(); openFolders(); };
   $('#add-folders').onclick = openFolders;
+  $('#open-wallpaper-filters').onclick = () => {
+    cancelWallpaperPreview();
+    $('#wallpaper-filters').showModal();
+  };
+  $('#close-wallpaper-filters').onclick = () => $('#wallpaper-filters').close();
   $('#close-add').onclick = () => $('#page-add').close();
   $('#close-steam-setup').onclick = () => { $('#steam-setup').close(); handleAction('Refresh Steam', doRefresh)(); };
   $('#steam-setup').addEventListener('cancel', () => handleAction('Refresh Steam', doRefresh)());
@@ -3484,7 +3755,7 @@ function moveNavigation(direction, source) {
   }
   if ($('#confirm-overlay') || $('#page-review').inert || $('#library-intro').open) return;
   if (direction === 'back' && dismissTopPopup()) return;
-  const dialog = $('#exe-picker[open], #page-add[open], #steam-setup[open]');
+  const dialog = $('#exe-picker[open], .library-dialog[open], #steam-setup[open]');
   if (dialog) {
     if (direction === 'back') {
       if (dialog.id === 'steam-setup') $('#close-steam-setup').click();

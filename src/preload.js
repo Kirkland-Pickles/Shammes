@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('api', {
   artList: (req) => ipcRenderer.invoke('art:list', req),
   artThumbnail: (file) => ipcRenderer.invoke('art:thumbnail', file),
   artPreviewFile: (file) => ipcRenderer.invoke('art:preview-file', file),
+  searchWallpapers: (query, page, size, display, filters) => ipcRenderer.invoke('wallpaper:search', query, page, size, display, filters),
+  wallpaperFeaturedGames: () => ipcRenderer.invoke('wallpaper:featured-games'),
   artWallpaperAvailable: () => ipcRenderer.invoke('art:wallpaper-available'),
   artWallpaperSource: (url) => ipcRenderer.invoke('art:wallpaper-source', url),
   artSetWallpaper: (kind, data, fit) => ipcRenderer.invoke('art:set-wallpaper', kind, data, fit),

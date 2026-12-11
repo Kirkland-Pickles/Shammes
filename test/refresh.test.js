@@ -11,7 +11,7 @@ function renderer(api) {
     window: { api }, document: { addEventListener() {}, querySelector: () => button },
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/renderer/app.js'), 'utf8'), context);
-  vm.runInContext('renderRows = () => {}; renderDetail = () => {};', context);
+  vm.runInContext('renderRows = updateLibraryActions; renderDetail = () => {};', context);
   return { context, button, state: vm.runInContext('S', context), refresh: () => vm.runInContext('doRefresh()', context) };
 }
 

@@ -112,7 +112,7 @@ async function steamArtwork() {
     await click('#wallpaper-apply');
     await wait("!document.querySelector('#wallpaper-options').open");
     assert.equal(wallpaper?.[0], 'grid');
-    assert.match(wallpaper[1], /^data:image\/jpeg;base64,/);
+    assert.deepEqual(Buffer.from(wallpaper[1]), Buffer.from(image.split(',')[1], 'base64'));
     assert.equal(wallpaper[2], 'fit');
     await click('#art-preview-back');
     await run("[...document.querySelectorAll('#art-tabs button')].find(tab => tab.textContent === 'Manage').click()");
@@ -183,13 +183,13 @@ async function windowsShortcuts() {
     await click('#art-save');
     await wait("document.querySelector('#art-overlay').hidden");
     assert.equal(attempts.length, 0);
-    await click('#desktop-add');
+    await click('#btn-add');
     await wait("document.querySelector('#page-review').open");
     await click('#review-apply');
     await wait("!document.querySelector('#page-review').open");
     assert.deepEqual(attempts[0].map(row => row.destination).sort(), ['desktop', 'start-menu']);
     assert.ok(attempts[0].every(row => row.iconChoice.url === preview.url));
-    await click('#desktop-add');
+    await click('#btn-add');
     await wait("document.querySelector('#page-review').open");
     assert.equal(await run("document.querySelectorAll('.review-row input:checked').length"), 1);
     await click('#review-apply');
@@ -251,11 +251,151 @@ async function gogImport() {
   });
 }
 
+async function wallpaperGallery() {
+  let applied, authenticatedSearches = 0;
+  await check('Wallpaper browse, search and apply', { games: [{ appid: 42, name: 'Local game' }], handlers: {
+    'wallpaper:search': (query, page, size, display, filters) => {
+      if (filters.purity.includes('nsfw') && filters.key === 'fixture-key') authenticatedSearches++;
+      return { items: Array.from({ length: size === 'best' ? 30 : 1 }, (_, i) => ({
+        ...preview, width: 1920, height: 1080, url: image + '#' + page + '-' + i, id: query || 'popular' })), more: page === 1 && size === 'best' };
+    },
+    'desktop:scan': () => ({ rows: [], warnings: [] }),
+    'wallpaper:featured-games': () => [88],
+    'sgdb:by-steam': id => ({ id }),
+    'art:list': ({ sgdbId }) => [{ ...preview, id: sgdbId, width: 3840, height: 1240, url: image + '#game' + sgdbId }],
+    'art:wallpaper-available': () => ({ width: 1920, height: 1080 }),
+    'art:set-wallpaper': (...args) => { applied = args; },
+  } }, async ({ click, wait, run }) => {
+    const toolbar = () => run("['#btn-refresh', '#btn-add', '#preferences > summary'].map(s => {const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y]})");
+    const positions = await toolbar();
+    await click('#add-folders');
+    const addWidth = await run("document.querySelector('#page-add:modal').getBoundingClientRect().width");
+    await click('#close-add');
+    await click('[data-destination="desktop"]');
+    await wait("document.querySelector('#page-desktop').classList.contains('on') && !document.querySelector('#desktop-destination').inert");
+    assert.deepEqual(await toolbar(), positions);
+    await click('[data-destination="wallpaper"]');
+    await wait("document.querySelector('.wallpaper-card')");
+    assert.deepEqual(await toolbar(), positions);
+    assert.equal(await run("document.querySelector('#btn-add').disabled"), true);
+    await run("const results=document.querySelector('.wallpaper-results'); results.scrollTop=results.scrollHeight");
+    await wait("document.querySelectorAll('.wallpaper-card').length === 60");
+    await click('#wallpaper-sgdb');
+    await wait("document.querySelector('.wallpaper-card[aria-label*=\u0022wallpaper 42,\u0022]')");
+    await click('#wallpaper-wallhaven');
+    await wait("document.querySelector('.wallpaper-card[aria-label*=\u0022wallpaper 88,\u0022]')");
+    await click('#wallpaper-wallhaven');
+    await run("document.querySelector('#open-wallpaper-filters').focus(); document.activeElement.click()");
+    assert.equal(await run("document.querySelector('#wallpaper-filters:modal').getBoundingClientRect().width"), addWidth);
+    const nsfw = '#wallpaper-filter-form [value=nsfw]';
+    await wait("document.querySelector('.wallpaper-card')");
+    await run("const existingWallpaper = document.querySelector('.wallpaper-card')");
+    await click(nsfw);
+    assert.equal(await run("existingWallpaper.isConnected && !document.querySelector('#wallpaper-key-field').hidden"), true);
+    await run("const keyField = document.querySelector('#wallpaper-key-field input'); keyField.value = 'fixture-key'; keyField.dispatchEvent(new Event('input', {bubbles:true}))");
+    await click(nsfw);
+    await click(nsfw);
+    assert.equal(await run("keyField.value"), 'fixture-key', 'NSFW toggle lost the key');
+    await wait(() => authenticatedSearches > 0);
+    await click('#wallpaper-filters [type=reset]');
+    const before = authenticatedSearches;
+    await click(nsfw);
+    assert.equal(await run("keyField.value"), 'fixture-key', 'Reset filters lost the key');
+    await wait(() => authenticatedSearches > before);
+    await click(nsfw);
+    assert.equal(await run("document.querySelector('#wallpaper-resolutions').checkVisibility()"), true);
+    await click('#wallpaper-resolutions [value="3840x1240"]');
+    await wait("document.querySelector('.wallpaper-card')?.ariaLabel.includes('3840 × 1240')");
+    await click('#wallpaper-filter-form [value=exact]');
+    await wait("document.querySelectorAll('.wallpaper-card').length === 1");
+    await click('#close-wallpaper-filters');
+    assert.equal(await run("document.activeElement.id"), 'open-wallpaper-filters');
+    await run("document.querySelector('#wallpaper-search input').value = 'mountains'; document.querySelector('#wallpaper-search').requestSubmit()");
+    await wait("document.querySelector('.wallpaper-card')?.ariaLabel.includes('mountains')");
+    assert.deepEqual(await run("document.querySelector('.wallpaper-card').click(); ['#status', '#toast.show'].map(s => document.querySelector(s)?.textContent)"),
+      ['Loading full image…', 'Loading full image…']);
+    await wait("document.querySelector('#wallpaper-options').open");
+    assert.equal(await run("document.querySelector('#toast').classList.contains('show')"), false);
+    assert.equal(await run("document.querySelector('.wallpaper-sample img').naturalWidth"), 2);
+    await click('#wallpaper-apply');
+    await wait(() => !!applied);
+    assert.deepEqual(Buffer.from(applied[1]), Buffer.from(image.split(',')[1], 'base64'));
+    await click('[data-destination="steam"]');
+    await wait("document.querySelector('#page-library').classList.contains('on')");
+  });
+}
+
+async function wallpaperPaging() {
+  let releaseScan, scans = 0;
+  const wallPages = [];
+  let offlineCalls = 0;
+  const hero = (id, width, nsfw = false) => ({ ...preview, id, width, height: 1240, nsfw, url: image + '#' + id });
+  await check('Wallpaper paging and shared Windows scan', { handlers: {
+    'desktop:scan': () => { scans++; return new Promise(resolve => { releaseScan = () => resolve({ rows: [], warnings: [] }); }); },
+    'wallpaper:featured-games': () => [],
+    'art:wallpaper-available': () => ({ width: 3840, height: 1240 }),
+    'wallpaper:search': (query, page, size, display, filters) => {
+      if (query === 'sparse' && ++offlineCalls <= 2) throw new Error('Unavailable');
+      if (query !== 'mixed') return { items: [], more: false };
+      assert.ok(!filters.purity.includes('nsfw'));
+      wallPages.push(page);
+      if (wallPages.length === 1) throw new Error('Temporary failure');
+      return { items: [hero('wall', 3840)], more: false };
+    },
+    'sgdb:search': query => (query === 'sparse' ? [1, 2, 3, 4, 5] : [6, 7, 8]).map(id => ({ id })),
+    'art:list': ({ sgdbId, filters }) => {
+      if (sgdbId < 6) return [hero(sgdbId, sgdbId === 5 ? 3840 : 1920)];
+      if (sgdbId === 6) return [hero('first', 3840)];
+      if (sgdbId === 8 && filters.nsfw) return Array.from({ length: 8 }, (_, i) => hero('adult' + i, 3840, true));
+      return [];
+    },
+  } }, async ({ click, wait, run }) => {
+    const search = query => run(`document.querySelector('#wallpaper-search input').value = ${JSON.stringify(query)}; document.querySelector('#wallpaper-search').requestSubmit()`);
+    await click('[data-destination="wallpaper"]');
+    await wait("!document.querySelector('#desktop-destination').inert");
+    await click('#open-wallpaper-filters');
+    await click('#wallpaper-resolutions [value="1920x1080"]');
+    await click('#close-wallpaper-filters');
+    await click('#wallpaper-sgdb');
+    await wait("!wallpaperBrowse.loading && document.querySelector('#status').textContent === 'No wallpapers found.'");
+    assert.equal(scans, 0);
+    await click('#open-wallpaper-filters');
+    await click('#wallpaper-filter-form [value=best]');
+    await click('#close-wallpaper-filters');
+    await wait(() => !!releaseScan);
+    await click('[data-destination="desktop"]');
+    await wait("document.querySelector('#page-desktop').classList.contains('on')");
+    releaseScan();
+    await wait("!document.querySelector('#desktop-destination').inert");
+    assert.equal(scans, 1);
+    await click('[data-destination="wallpaper"]');
+    await click('#open-wallpaper-filters');
+    await click('#wallpaper-filter-form [value=exact]');
+    await click('#wallpaper-filter-form [value=nsfw]');
+    await click('#close-wallpaper-filters');
+    await search('sparse');
+    await wait("document.querySelector('.wallpaper-card')?.ariaLabel.includes('wallpaper 5,')");
+    assert.equal(offlineCalls, 2);
+    await click('#wallpaper-retry');
+    await wait("document.querySelector('#wallpaper-retry').hidden && !wallpaperBrowse.loading");
+    assert.equal(offlineCalls, 3);
+    await search('mixed');
+    await wait("document.querySelectorAll('.wallpaper-card').length === 10");
+    await click('#open-wallpaper-filters');
+    await click('#wallpaper-filter-form [value=sfw]');
+    await click('#close-wallpaper-filters');
+    await wait("document.querySelectorAll('.wallpaper-card[aria-label*=adult]').length === 8 && document.querySelectorAll('.wallpaper-card').length === 8");
+    assert.deepEqual(wallPages, [1, 1]);
+  });
+}
+
 app.whenReady().then(async () => {
   await steamArtwork();
   await windowsShortcuts();
   await executableSearch();
   await gogImport();
+  await wallpaperGallery();
+  await wallpaperPaging();
   console.log('Desktop fixture checks passed');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

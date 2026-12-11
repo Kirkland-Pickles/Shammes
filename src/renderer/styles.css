@@ -59,7 +59,7 @@ dialog { user-select: none; }
 input, textarea { user-select: text; }
 button, input, select { font: inherit; color: inherit; }
 button, select, input[type="checkbox"] { cursor: pointer; }
-input:not([type="checkbox"]), select { min-width: 0; height: var(--control-height); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--field); }
+input:not([type="checkbox"]):not([type="radio"]), select { min-width: 0; height: var(--control-height); padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--field); }
 :focus { outline: none; }
 :focus-visible { outline: 2px solid var(--field-focus); outline-offset: -2px; }
 input::selection, textarea::selection { color: var(--fg); background: var(--field-selection); }
@@ -70,7 +70,7 @@ select option:checked { color: var(--fg); background: var(--field-selection); }
 button:disabled, select:disabled, input:disabled { opacity: .48; cursor: not-allowed; }
 button { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-raised); color: var(--fg); min-height: var(--control-height); padding: 0 13px; transition: background .14s ease, border-color .14s ease, color .14s ease; }
 button:hover:not(:disabled) { background: var(--selection); border-color: var(--accent); }
-button:active:not(:disabled, .game-open, .game-name, .thumb-select, .manage-preview-open), #preferences > summary:active { box-shadow: inset 0 0 0 1px var(--field-focus); }
+button:active:not(:disabled, .game-open, .game-name, .thumb-select, .manage-preview-open), summary.toolbar-icon:active { box-shadow: inset 0 0 0 1px var(--field-focus); }
 button.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
 button.btn.sm { min-height: 32px; padding: 0 10px; font-size: 9pt; }
 button.btn.primary { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 650; }
@@ -232,10 +232,10 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 #steam-connection .choice-list { flex: 1; }
 #art-id { width: 100px; }
 #art-filters summary { padding: 8px 0; color: var(--fg); cursor: pointer; font-weight: 600; }
-#art-filter-fields { max-height: 43vh; overflow: auto; scrollbar-width: thin; padding: 4px 12px; }
-#art-filter-fields fieldset { min-width: 0; border: 0; }
-#art-filter-fields fieldset + fieldset { border-top: 1px solid var(--line); }
-#art-filter-fields fieldset[hidden] + fieldset { border-top: 0; }
+.filter-fields { max-height: 43vh; overflow: auto; scrollbar-width: thin; padding: 4px 12px; }
+.filter-fields fieldset { min-width: 0; border: 0; }
+.filter-fields fieldset + fieldset { border-top: 1px solid var(--line); }
+.filter-fields fieldset[hidden] + fieldset { border-top: 0; }
 .filter-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: start; gap: 8px; padding-block: 8px; }
 .filter-row > span, .filter-size-disclosure summary { color: var(--fg); font-size: 9pt; font-weight: 600; }
 .filter-row > span { padding-block: 4px; }
@@ -339,9 +339,6 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 #page-review[open] { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 14px; }
 #preferences { position: relative; }
 #preferences { -webkit-app-region: no-drag; }
-#preferences > summary { list-style: none; cursor: pointer; padding: 7px 10px; border-radius: var(--radius); }
-#preferences > summary { font-size: 16px; }
-#preferences > summary:hover { background: var(--panel-raised); }
 #preferences-panel { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; box-shadow: var(--menu-shadow); }
 #preferences-panel { width: 330px; max-height: 65vh; overflow: auto; }
 .thumb-select { width: fit-content; max-width: 100%; padding: 0; }
@@ -350,10 +347,11 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 
 #page-nav button, #page-nav select, #preferences { -webkit-app-region: no-drag; }
 #preferences { margin-left: auto; }
-#preferences > summary, .key-eye { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; }
+.key-eye { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; }
 #preferences .icon, .key-eye .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-#page-review, #page-add, #steam-setup, #library-intro, #wallpaper-options { position: fixed; inset: 0; margin: auto; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--fg); width: min(620px, 90vw); max-height: 86vh; }
+#page-review, .library-dialog, #steam-setup, #library-intro, #wallpaper-options { position: fixed; inset: 0; margin: auto; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--fg); width: min(620px, 90vw); max-height: 86vh; }
 #wallpaper-options { width: min(424px, 90vw); }
+#wallpaper-options.gallery-preview { width: min(900px, 90vw); }
 #update-dialog { position: fixed; inset: 0; margin: auto; width: min(640px, 90vw); max-height: 82vh; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--fg); box-shadow: var(--dialog-shadow); }
 #update-dialog::backdrop { background: var(--scrim); }
 .update-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 18px; max-height: 82vh; padding: 24px; }
@@ -383,8 +381,8 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .wallpaper-modes input { accent-color: var(--accent); }
 #wallpaper-fit-note, #wallpaper-feedback { font-size: 9pt; overflow-wrap: anywhere; }
 #page-review { width: min(840px, 91vw); max-height: min(700px, 85vh); }
-#page-add[open], #steam-setup[open], #library-intro[open] { display: flex; flex-direction: column; gap: 14px; }
-#page-review::backdrop, #page-add::backdrop, #steam-setup::backdrop, #library-intro::backdrop, #wallpaper-options::backdrop { background: var(--scrim); }
+.library-dialog[open], #steam-setup[open], #library-intro[open] { display: flex; flex-direction: column; gap: 14px; }
+#page-review::backdrop, .library-dialog::backdrop, #steam-setup::backdrop, #library-intro::backdrop, #wallpaper-options::backdrop { background: var(--scrim); }
 #library-intro p { line-height: 1.5; }
 #library-intro-title:focus, #game-settings-title:focus { outline: none; }
 #intro-key .card { padding: 0; border: 0; background: transparent; }
@@ -499,7 +497,7 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .library-page .browse-tools select:focus-visible { outline-offset: -2px; }
 .browse-filters .installed-toggle { padding-inline: 3px; }
 .library-page .browse-tools .search-wrap { width: 100%; min-width: 0; transform: translateX(calc(var(--outside-width) / 2)); }
-.library-page .browse-tools .search-field { width: 100%; height: 29px; border-color: var(--border); text-align: center; }
+.library-page .browse-tools .search-field { width: 100%; height: 29px; border-color: var(--border); text-align: left; }
 .library-page .browse-tools .search-field:focus-visible { outline-offset: -2px; }
 .library-page .browse-tools .library-destination { justify-self: end; flex-wrap: nowrap; gap: 4px; }
 .destination-tabs { display: inline-flex; gap: 4px; }
@@ -507,17 +505,15 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .destination-tabs button:hover:not(:disabled) { background: transparent; border-bottom-color: transparent; color: var(--fg); }
 .destination-tabs button[aria-pressed="true"], .destination-tabs button[aria-pressed="true"]:hover:not(:disabled) { border-bottom-color: var(--accent); color: var(--fg); }
 .outside-tools { flex: 0 0 calc(var(--outside-width) - 8px); }
-.outside-tools .toolbar-icon { display: grid; place-items: center; width: 31px; min-height: 31px; padding: 0; border: 0; background: transparent; }
-.outside-tools .toolbar-icon:hover { background: var(--panel-raised); }
+.outside-tools .toolbar-icon { display: grid; place-items: center; width: 31px; height: 31px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius); background: transparent; cursor: pointer; }
+.outside-tools .toolbar-icon:hover, .outside-tools details[open] > .toolbar-icon { background: var(--panel-raised); }
 .toolbar-icon .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.outside-tools #preferences > summary { width: 31px; height: 31px; }
 #settings-cards > .card { border-top: 0; padding: 0; }
 @media (max-width: 1120px) {
   .library-page .browse-tools { grid-template-columns: minmax(0, 1fr) minmax(115px, 185px) minmax(0, 1fr); }
 }
 
 .browse-filters { gap: 9px; }
-.outside-tools #preferences[open] > summary { background: var(--panel-raised); }
 .library-page .library-apply:disabled { color: var(--muted); background: transparent; border-color: var(--line); }
 #statusbar { gap: 10px; border-top: 1px solid var(--line); background: var(--panel); }
 #statusbar #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -554,3 +550,13 @@ button.game-open:hover:not(:disabled) { border-color: transparent; background: t
 .steam-accounts:disabled label { cursor: inherit; }
 .steam-accounts:disabled span { background: var(--field); color: var(--muted); }
 #settings-cards > .steam-accounts + .card { margin-top: 18px; }
+
+.wallpaper-results { min-height: 0; overflow: auto; scrollbar-width: thin; }
+#wallpaper-filters .filter-fields { padding: 0; max-height: none; }
+#wallpaper-key-field { padding-bottom: 8px; }
+#wallpaper-end { height: 1px; }
+#wallpaper-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; padding: 2px; }
+.wallpaper-card { position: relative; overflow: hidden; padding: 0; aspect-ratio: 16 / 9; }
+.wallpaper-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wallpaper-card span { position: absolute; right: 6px; bottom: 6px; padding: 2px 5px; border-radius: 3px; background: #161616d9; color: white; font-size: 8.5pt; }
+#wallpaper-retry { display: block; margin: 10px auto; }

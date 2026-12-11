@@ -15,7 +15,7 @@ const resolveMod = require('./resolve');
 const strips = require('./strips');
 const sgdbMod = require('./sgdb');
 const images = require('./images');
-const { setWallpaper } = require('./wallpaper');
+const { setWallpaper, searchWallpapers } = require('./wallpaper');
 const { installedScope, prepareUpdate, launchUpdate } = require('./update');
 const { createDesktop } = require('./desktop');
 const { elevateShortcut, runShortcutHelper } = require('./desktop-elevation');
@@ -364,6 +364,13 @@ function previewThumbnail(file) {
 }
 ipcMain.handle('art:preview-file', (_e, file) => previewFile(file));
 ipcMain.handle('art:thumbnail', (_e, file) => previewThumbnail(file));
+ipcMain.handle('wallpaper:search', (_e, query, page, size, display, filters) => searchWallpapers(query, page, size, display, filters));
+ipcMain.handle('wallpaper:featured-games', async () => {
+  const response = await fetch('https://store.steampowered.com/api/featured', { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error('Could not load featured games.');
+  const data = await response.json();
+  return [...new Set((data.featured_win || []).map(game => game.id).filter(Number.isInteger))];
+});
 ipcMain.handle('art:wallpaper-available', () => {
   if (process.platform !== 'win32') return null;
   const { size, scaleFactor } = screen.getPrimaryDisplay();
@@ -377,14 +384,11 @@ ipcMain.handle('art:wallpaper-source', async (_e, source) => {
   return Uint8Array.from(bytes);
 });
 ipcMain.handle('art:set-wallpaper', async (_e, kind, data, fit) => {
-  if (!['grid', 'wide', 'hero'].includes(kind)) throw new Error('Choose a cover or background.');
-  const prefix = 'data:image/jpeg;base64,';
-  if (typeof data !== 'string' || !data.startsWith(prefix) || data.length > 45_000_000) throw new Error('Could not encode the background image.');
-  const jpeg = Buffer.from(data.slice(prefix.length), 'base64');
-  if (jpeg.length < 4 || jpeg.length > 32 * 1024 * 1024 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) {
-    throw new Error('Could not encode the background image.');
-  }
-  try { await setWallpaper(path.join(store.configDir(), 'wallpapers'), jpeg, fit); }
+  if (!['grid', 'wide', 'hero', 'wallpaper'].includes(kind)) throw new Error('Choose a cover or background.');
+  if (!(data instanceof Uint8Array) || !data.length || data.byteLength > 32 * 1024 * 1024) throw new Error('Invalid image or file exceeds 32 MB.');
+  const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  if (!images.isPng(bytes) && !(bytes[0] === 0xff && bytes[1] === 0xd8)) throw new Error('Choose a PNG or JPEG image.');
+  try { await setWallpaper(path.join(store.configDir(), 'wallpapers'), bytes, fit); }
   catch (error) {
     console.error('Desktop background:', error.message);
     throw new Error('Windows could not set the desktop background.');

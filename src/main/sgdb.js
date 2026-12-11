@@ -106,14 +106,9 @@ class SGDBClient {
     return data.filter((d) => d && typeof d === 'object').map(parseGame);
   }
 
-  /** Exact Steam AppID lookup. Returns null on lookup failure so callers can try title search. */
+  /** Exact Steam AppID lookup. A missing match returns null. */
   async gameBySteamAppid(appid) {
-    let data;
-    try {
-      data = await this._getJson(`/games/steam/${Number(appid)}`);
-    } catch {
-      return null;
-    }
+    const data = await this._getJson(`/games/steam/${Number(appid)}`);
     if (data && typeof data === 'object' && !Array.isArray(data)) return parseGame(data);
     if (Array.isArray(data) && data.length && typeof data[0] === 'object') return parseGame(data[0]);
     return null;

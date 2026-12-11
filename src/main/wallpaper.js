@@ -46,19 +46,19 @@ public static class DesktopWallpaper {
 '@
 `;
 
-async function setWallpaper(folder, jpeg, fit = 'fill') {
+async function setWallpaper(folder, bytes, fit = 'fill') {
   if (process.platform !== 'win32') throw new Error('Desktop backgrounds are available on Windows.');
   if (!Object.hasOwn(positions, fit)) throw new Error('Invalid desktop background fit.');
-  const hash = createHash('sha256').update(jpeg).digest('hex').slice(0, 16);
-  const file = path.join(folder, `Artwork-${hash}.jpg`);
+  const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  const file = path.join(folder, `Artwork-${hash}.${bytes[0] === 0x89 ? 'png' : 'jpg'}`);
   await fs.mkdir(folder, { recursive: true });
   const existing = await fs.stat(file).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
-  if (existing?.size !== jpeg.length) {
+  if (existing?.size !== bytes.length) {
     const temporary = `${file}.${randomUUID()}.tmp`;
     try {
-      await fs.writeFile(temporary, jpeg, { flag: 'wx' });
+      await fs.writeFile(temporary, bytes, { flag: 'wx' });
       await fs.rename(temporary, file);
     } finally {
       await fs.rm(temporary, { force: true }).catch(() => {});
@@ -70,4 +70,29 @@ async function setWallpaper(folder, jpeg, fit = 'fill') {
   });
 }
 
-module.exports = { setWallpaper };
+async function searchWallpapers(query, page, size, display, filters = {}) {
+  if (!Number.isSafeInteger(page) || page < 1) throw new Error('Invalid wallpaper page.');
+  const url = new URL('https://wallhaven.cc/api/v1/search');
+  const purity = filters.purity || ['sfw'];
+  const mask = (values, selected) => values.map(value => selected.includes(value) ? '1' : '0').join('');
+  const key = purity.includes('nsfw') && filters.key?.trim();
+  if (purity.includes('nsfw') && !key) throw new Error('Enter a Wallhaven API key for NSFW wallpapers.');
+  url.search = new URLSearchParams({ q: String(query || '').trim().slice(0, 150),
+    page, purity: mask(['sfw', 'sketchy', 'nsfw'], purity),
+    categories: mask(['general', 'anime', 'people'], filters.category || ['general', 'anime', 'people']),
+    sorting: query ? 'relevance' : 'toplist' });
+  if (display?.width > 0 && display.height > 0 && ['exact', 'larger'].includes(size)) {
+    url.searchParams.set(size === 'exact' ? 'resolutions' : 'atleast', `${display.width}x${display.height}`);
+  }
+  const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: 'error',
+    headers: key ? { 'X-API-Key': key } : {} });
+  if (response.status === 401) throw new Error('Wallhaven did not accept the API key.');
+  if (response.status === 429) throw new Error('Wallhaven is busy. Try again in a minute.');
+  if (!response.ok) throw new Error(`Wallhaven returned ${response.status}.`);
+  const { data, meta } = await response.json();
+  const items = data.filter(item => purity.includes(item.purity) && item.thumbs?.large && item.path)
+    .map(item => ({ id: item.id, thumb: item.thumbs.large, url: item.path, width: item.dimension_x, height: item.dimension_y }));
+  return { items, more: page < meta.last_page };
+}
+
+module.exports = { setWallpaper, searchWallpapers };
