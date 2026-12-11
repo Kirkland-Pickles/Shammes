@@ -2,21 +2,67 @@ name: Test
 
 on:
   push:
+    branches: ['**']
+  pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+    outputs:
+      version:
+        value: ${{ jobs.test.outputs.version }}
 
 permissions:
   contents: read
 
+concurrency:
+  group: test-${{ github.ref }}-${{ inputs.release || false }}
+  cancel-in-progress: ${{ !inputs.release }}
+
 jobs:
   test:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: lts/*
+          node-version: 24
           cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: windows-x64
+          save-if: ${{ github.ref == 'refs/heads/main' && !inputs.release }}
       - run: npm.cmd ci
-      - run: npm.cmd test
+      - run: npm.cmd run test:ui
+      - name: Build Windows app
+        id: build
+        env:
+          SHAMMES_RELEASE: ${{ inputs.release || false }}
+        run: npm.cmd run build ${{ !inputs.release && '-- --portable' || '' }}
+      - run: npm.cmd run test:native -- --release --features tauri/custom-protocol
+      - name: Upload portable build
+        if: ${{ !inputs.release && github.event_name != 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/Shammes-windows-x64-*.zip
+          archive: false
+          if-no-files-found: error
+      - name: Stage release
+        if: inputs.release
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: |
+            dist/Shammes-windows-x64-${{ steps.build.outputs.version }}.exe
+            dist/Shammes-windows-x64-${{ steps.build.outputs.version }}.zip
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true

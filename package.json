@@ -1,36 +1,49 @@
 {
   "name": "shammes",
+  "type": "module",
   "version": "1.1.3",
-  "description": "Scan game folders, add them to Steam as non-Steam shortcuts, fetch SteamGridDB art",
+  "description": "Organize Steam artwork, non-Steam games and Windows shortcuts",
   "license": "GPL-3.0-only",
-  "main": "src/main/main.js",
   "scripts": {
-    "start": "electron .",
-    "bump": "npm version --no-git-tag-version",
-    "test": "node --test \"test/*.test.js\"",
-    "build": "electron-builder --win --x64 --publish never"
+    "start": "node scripts/version.mjs && tauri dev --config dist/version.json",
+    "dev": "vite --configLoader runner",
+    "check": "tsc --noEmit",
+    "test:ui": "npm run check && node --test \"test/ui/*.test.ts\"",
+    "test:native": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "test": "npm run test:ui && npm run test:native",
+    "frontend": "vite build --configLoader runner",
+    "build": "node scripts/version.mjs && tauri build --config dist/version.json --no-bundle && node scripts/package.mjs"
   },
   "devDependencies": {
-    "electron": "44.3.0",
-    "electron-builder": "26.15.3"
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/cli": "^2.13.0",
+    "electron-builder": "26.15.3",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
   },
   "build": {
     "appId": "com.libshammes.app",
     "productName": "Shammes",
     "artifactName": "${productName}-windows-${arch}-${version}.${ext}",
-    "files": ["src/**/*", "package.json"],
-    "extraFiles": ["LICENSE"],
-    "directories": { "output": "dist" },
+    "directories": {
+      "output": "dist"
+    },
     "win": {
       "icon": "src/assets/app-icon.ico",
-      "target": ["nsis", "zip"]
+      "target": [
+        "nsis"
+      ]
     },
     "nsis": {
       "license": "LICENSE",
+      "packElevateHelper": false,
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "include": "installer/options.nsh"
     },
-    "publish": null
+    "publish": null,
+    "executableName": "Shammes",
+    "electronVersion": "44.3.0",
+    "asar": false
   }
 }

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data:; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost data: blob: https: ws://127.0.0.1:1420;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shammes</title>
 <link rel="stylesheet" href="styles.css">
@@ -18,32 +18,76 @@
 
 <header id="app-header">
   <div class="title-row">
-    <div class="brand"><img src="../assets/app-icon.svg" alt=""><span>Shammes</span><span class="app-version" hidden></span></div>
+    <div class="brand"><img src="/app-icon.svg" alt=""><span>Shammes</span><span class="app-version" hidden></span></div>
     <button class="text-btn" id="update-available" type="button" hidden>Update available</button>
   </div>
 
 </header>
 
 <div id="center">
-<section id="library-setup" aria-labelledby="setup-title" hidden></section>
 <main id="pages">
-<div class="library-destination" id="page-nav" hidden>
-    <div class="destination-tabs" id="desktop-destination" role="group" aria-label="Destination">
-      <button type="button" data-destination="steam" aria-pressed="true">Steam</button><button type="button" data-destination="desktop" aria-pressed="false">Windows</button><button type="button" data-destination="wallpaper" aria-pressed="false">Wallpaper</button>
+  <div id="collection">
+    <header id="library-bar">
+      <div id="collection-filter" role="group" aria-label="Filter games">
+        <button data-scope="all"><span id="library-count" data-for="library"></span><span id="desktop-count" data-for="desktop" hidden></span></button>
+        <button data-scope="ready" hidden></button>
+        <button data-scope="missing" hidden></button>
+      </div>
+      <div data-for="wallpaper" hidden><span id="wallpaper-title">Wallpaper</span> <span id="wallpaper-count"></span></div>
+      <label class="shortcut-location" data-for="desktop" hidden>Shortcuts to
+          <select id="shortcut-location"><option value="desktop">Desktop</option><option value="start-menu">Start menu</option><option value="both">Desktop and Start menu</option></select>
+        </label>
+      <button class="btn sm" id="btn-refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button><button class="btn primary library-apply" id="btn-add">Review changes</button>
+    </header>
+    <div id="page-nav">
+      <div class="browse-options">
+        <div id="layout" role="group" aria-label="Layout">
+          <button data-layout="grid" aria-label="Grid view" data-tip><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+          <button data-layout="list" aria-label="List view" data-tip><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"/></svg></button>
+        </div>
+        <div class="view-options" data-for="library">
+          <label class="installed-toggle"><input type="checkbox" role="switch" id="source-filter"><span class="switch-track" aria-hidden="true"></span><span class="switch-label">Non-Steam only</span></label>
+          <label class="installed-toggle"><input type="checkbox" role="switch" id="hide-owned"><span class="switch-track" aria-hidden="true"></span><span class="switch-label">Hide installed</span></label>
+        </div>
+        <div class="view-options" data-for="desktop" hidden>
+          <label class="installed-toggle"><input type="checkbox" role="switch" id="desktop-hide"><span class="switch-track" aria-hidden="true"></span><span class="switch-label">Hide existing shortcuts</span></label>
+        </div>
+        <div class="view-options" data-for="wallpaper" hidden>
+          <label class="installed-toggle"><input type="checkbox" role="switch" id="wallpaper-wallhaven" checked><span class="switch-track" aria-hidden="true"></span><span>Wallhaven</span></label>
+          <label class="installed-toggle"><input type="checkbox" role="switch" id="wallpaper-sgdb"><span class="switch-track" aria-hidden="true"></span><span>SteamGridDB</span></label>
+        </div>
+      </div>
+      <label class="search-wrap" data-for="library"><span class="sr-only">Search games</span><input class="search-field" aria-keyshortcuts="Control+K Control+F" id="filter" type="search" placeholder="Search games" autocomplete="off"></label>
+      <label class="search-wrap" data-for="desktop" hidden><span class="sr-only">Search Desktop games</span><input type="search" id="desktop-filter" class="search-field" aria-keyshortcuts="Control+K Control+F" placeholder="Search games" autocomplete="off"></label>
+      <form class="search-wrap" data-for="wallpaper" hidden id="wallpaper-search"><input class="search-field" aria-keyshortcuts="Control+K Control+F" type="search" aria-label="Search wallpapers" placeholder="Search wallpapers" maxlength="150"></form>
+      <div class="browse-end">
+        <nav id="desktop-destination" aria-label="Libraries">
+          <button data-destination="steam">Steam</button>
+          <button data-destination="desktop">Windows</button>
+          <button data-destination="wallpaper">Wallpaper</button>
+        </nav>
+        <div id="library-tools">
+          <button id="add-folders"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17.5V6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z"/><path d="M9 13h6m-3-3v6"/></svg>Add games</button>
+          <button type="button" id="open-wallpaper-filters" aria-label="Wallpaper filters" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h7m4 0h7M3 17h11m4 0h3"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>Filters</button>
+          <details id="preferences"><summary aria-label="Settings" data-tip><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></summary>
+            <div id="preferences-panel"><button class="btn theme-cycle" id="theme-cycle" data-tip type="button"><svg class="icon" aria-hidden="true"><use href="#i-theme-dark"/></svg></button>
+              <div id="settings-cards"></div>
+            </div>
+          </details>
+        </div>
+      </div>
     </div>
-
-    </div>
-
-  <div class="outside-tools" id="library-tools" hidden><button class="toolbar-icon" id="add-folders" aria-label="Add games" title="Add games"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17.5V6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z"/><path d="M9 13h6m-3-3v6"/></svg></button><button type="button" class="toolbar-icon" id="open-wallpaper-filters" aria-label="Wallpaper filters" aria-haspopup="dialog" title="Wallpaper filters" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h7m4 0h7M3 17h11m4 0h3"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg></button><details id="preferences"><summary class="toolbar-icon" aria-label="Settings" title="Settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></summary><div id="preferences-panel"><button class="btn theme-cycle" id="theme-cycle" type="button"><svg class="icon" aria-hidden="true"><use href="#i-theme-dark"/></svg></button><div id="settings-cards"></div></div></details></div>
+    <section id="library-setup" aria-labelledby="setup-title" hidden></section>
   <dialog closedby="any" id="page-review" aria-labelledby="review-title">
     <header class="library-head"><div><h1 id="review-title">Review changes</h1><p id="review-summary" class="sub"></p></div><button class="text-btn" id="review-back">Back to library</button></header>
+    <p id="review-note" class="note">If Steam is running, it will close and reopen to load your changes.</p>
     <div id="review-list" role="list"></div>
     <div class="review-footer"><span id="review-status" role="status"></span><button class="btn primary" id="review-apply">Apply changes</button></div>
   </dialog>
   <dialog id="wallpaper-options" closedby="any" aria-labelledby="wallpaper-options-title">
     <form id="wallpaper-form">
       <h2 id="wallpaper-options-title">Desktop background</h2>
-      <div class="wallpaper-sample" aria-label="Preview on primary display"><img alt="" src="../assets/app-icon.svg"></div>
+      <div class="wallpaper-sample" aria-label="Preview on primary display"><img alt="" src="/app-icon.svg"></div>
       <fieldset class="wallpaper-modes">
         <legend>Picture fit</legend>
         <label><input type="radio" name="fit" value="fill" checked> Fill</label>
@@ -58,12 +102,6 @@
         <button class="btn primary sm" id="wallpaper-apply" type="submit">Set background</button>
       </footer>
     </form>
-  </dialog>
-  <dialog closedby="any" id="library-intro" aria-labelledby="library-intro-title" aria-describedby="library-intro-copy">
-    <header class="library-head"><h1 id="library-intro-title" tabindex="-1" autofocus>Welcome to Shammes</h1></header>
-    <p id="library-intro-copy">Pick a game in your Steam library to change its artwork. Add a key to browse SteamGridDB, or use your own images.</p>
-    <div id="intro-key"></div>
-    <div class="modal-foot"><button class="text-btn" id="intro-add-folders" type="button">Add games</button><span class="spacer"></span><button class="btn" id="intro-continue" type="button">Open library</button></div>
   </dialog>
   <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-version">
     <section class="update-screen">
@@ -105,77 +143,36 @@
   <dialog closedby="any" class="library-dialog" id="page-add" aria-labelledby="add-title">
     <header class="library-head"><h1 id="add-title">Add games</h1><button class="btn sm" id="close-add">Close</button></header>
     <div class="import-choices">
-      <button class="import-choice" id="add-single" aria-labelledby="add-single-label" aria-describedby="add-single-help"><strong id="add-single-label">Choose a game folder</strong>
-        <small id="add-single-help">The folder for one game, like Games\Cyberpunk 2077.</small></button>
-      <button class="import-choice" id="add-collection" aria-labelledby="add-collection-label" aria-describedby="add-collection-help"><strong id="add-collection-label">Choose a collection folder</strong>
-        <small id="add-collection-help">A folder with your games inside it, like Games.</small></button>
+      <button class="import-choice" id="add-single" aria-labelledby="add-single-label" aria-describedby="add-single-help"><strong id="add-single-label">One game</strong>
+        <small id="add-single-help">Choose the folder with the game’s executable.</small></button>
+      <button class="import-choice" id="add-collection" aria-labelledby="add-collection-label" aria-describedby="add-collection-help"><strong id="add-collection-label">Multiple games</strong>
+        <small id="add-collection-help">Scan a folder containing game folders.</small></button>
     </div>
-    <div class="row" id="library-import"><select id="import-source" aria-label="Game library"><option value="gog">GOG</option><option value="epic">Epic Games</option><option value="ea">EA / Origin</option><option value="ubisoft">Ubisoft Connect</option><option value="amazon">Amazon Games</option><option value="itch">itch.io</option><option value="playnite">Playnite</option></select><button class="btn sm" type="button" id="import-games">Import games</button></div>
+    <section id="library-import">
+      <h2>Import installed games</h2>
+      <div><button class="btn" value="gog">GOG</button><button class="btn" value="epic">Epic Games</button><button class="btn" value="ea">EA / Origin</button><button class="btn" value="ubisoft">Ubisoft Connect</button><button class="btn" value="amazon">Amazon Games</button><button class="btn" value="itch">itch.io</button><button class="btn" value="playnite">Playnite</button></div>
+      <p id="import-status" role="status"></p>
+    </section>
     <div id="source-folders"></div><div id="found-launchers"></div>
     <button class="btn sm" id="find-overlooked">Find more launchers</button>
   </dialog>
   <dialog closedby="any" id="steam-setup" aria-labelledby="steam-setup-title"><header class="library-head"><h1 id="steam-setup-title">Connect Steam</h1><button class="btn sm" id="close-steam-setup">Close</button></header><div id="steam-connection"></div></dialog>
 
   <section class="page library-page" id="page-library">
-    <header class="library-head">
-      <div class="library-heading">
-
-        <div class="library-summary"><span class="grid-count muted" id="library-grid-count"></span><span id="library-count">0 games</span><span id="library-pending" class="pending-count" hidden></span></div>
-      </div>
-
-      <div class="desktop-apply-group" id="library-actions">
-        <label class="tool-select shortcut-location" hidden>Shortcuts to
-          <select id="shortcut-location"><option value="desktop">Desktop</option><option value="start-menu">Start menu</option><option value="both">Desktop and Start menu</option></select>
-        </label>
-        <button class="btn sm" id="btn-refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh</button><button class="btn primary library-apply" id="btn-add">Review changes</button>
-      </div>
-    </header>
-    <div class="browse-line"><div class="browse-tools"><div class="browse-filters">
-      <label class="installed-toggle"><input type="checkbox" role="switch" id="source-filter"><span class="switch-track" aria-hidden="true"></span><span class="switch-label">Non-Steam only</span></label>
-      <label class="installed-toggle"><input type="checkbox" role="switch" id="hide-owned"><span class="switch-track" aria-hidden="true"></span><span class="switch-label">Hide installed</span></label>
-</div><label class="search-wrap"><span class="sr-only">Search games</span><input class="search-field" id="filter" type="search" placeholder="Search games" autocomplete="off"></label></div></div>
-    <div class="library-workspace">
-      <section class="list-panel" aria-label="Steam games">
-        <div class="list-wrap">
-          <table id="games" role="presentation"><tbody id="games-body" role="list"></tbody></table>
-        </div>
-      </section>
-    </div>
+    <ul class="game-list" id="games" aria-label="Steam games"></ul>
   </section>
 
   <section class="page library-page" id="page-desktop">
-    <header class="library-head">
-      <div class="library-heading">
-
-        <div class="library-summary"><span class="grid-count muted" id="desktop-grid-count"></span><span id="desktop-count"></span><span id="desktop-pending" class="pending-count" hidden></span></div>
-      </div>
-
-    </header>
-
-    <div class="browse-line"><div class="browse-tools"><div class="browse-filters"><label class="installed-toggle"><input type="checkbox" role="switch" id="desktop-hide"><span class="switch-track" aria-hidden="true"></span><span class="switch-label">Hide existing shortcuts</span></label></div><label class="search-wrap"><span class="sr-only">Search Desktop games</span><input type="search" id="desktop-filter" class="search-field" placeholder="Search games" autocomplete="off"></label></div></div>
-    <div class="library-workspace">
-      <section class="list-panel" aria-label="Desktop games">
-        <div class="list-wrap">
-          <table id="desktop-games" role="presentation"><tbody role="list"></tbody></table>
-        </div>
-      </section>
-    </div>
+    <ul class="game-list" id="desktop-games" aria-label="Desktop games"></ul>
   </section>
 
   <section class="page library-page" id="page-wallpaper" aria-labelledby="wallpaper-title">
-    <header class="library-head">
-      <div class="library-summary"><span id="wallpaper-title">Wallpaper</span><span id="wallpaper-count" class="muted"></span></div>
-    </header>
-    <div class="browse-line"><div class="browse-tools">
-      <div class="browse-filters"><label class="installed-toggle"><input type="checkbox" role="switch" id="wallpaper-wallhaven" checked><span class="switch-track" aria-hidden="true"></span><span>Wallhaven</span></label>
-        <label class="installed-toggle"><input type="checkbox" role="switch" id="wallpaper-sgdb"><span class="switch-track" aria-hidden="true"></span><span>SteamGridDB</span></label></div>
-      <form class="search-wrap" id="wallpaper-search"><input class="search-field" type="search" aria-label="Search wallpapers" placeholder="Search wallpapers" maxlength="150"></form>
-    </div></div>
     <div class="wallpaper-results">
       <div id="wallpaper-gallery"></div><div id="wallpaper-end" hidden></div>
       <button type="button" class="btn sm" id="wallpaper-retry" hidden>Retry</button>
     </div>
   </section>
+  </div>
 </main>
 
 <div class="progress" id="progwrap" hidden><div id="fill"></div></div>
@@ -244,11 +241,17 @@
       <div id="art-preview" hidden>
         <div class="preview-tools">
           <button class="btn sm" id="art-preview-back" type="button">Back to artwork</button>
+          <div id="preview-steps" hidden>
+            <button type="button" aria-label="Previous image" aria-keyshortcuts="ArrowLeft"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+            <span></span>
+            <button type="button" aria-label="Next image" aria-keyshortcuts="ArrowRight"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          </div>
           <span id="art-preview-size" role="status"></span>
           <button class="text-btn" id="art-preview-zoom" type="button" disabled>Actual size</button>
           <button class="btn sm" id="art-preview-wallpaper" type="button" hidden disabled>Set as desktop background</button>
+          <button class="btn primary sm" id="preview-pick" type="button" hidden>Use image</button>
         </div>
-        <div class="preview-image-wrap" tabindex="0" aria-label="Artwork image viewer"><div class="preview-image-stage"><img id="art-preview-image" src="../assets/app-icon.svg" alt="Full artwork" decoding="async" draggable="false" hidden></div></div>
+        <div class="preview-image-wrap" tabindex="0" aria-label="Artwork image viewer"><div class="preview-image-stage"><img id="art-preview-image" src="/app-icon.svg" alt="Full artwork" decoding="async" draggable="false" hidden></div></div>
       </div>
     </div>
     <form id="art-url-entry" hidden><label class="fld"><span>Image URL</span><input id="art-url-input" type="url" placeholder="https://…" required></label><button class="btn sm" type="submit">Use image</button><button class="btn sm" id="art-url-cancel" type="button">Cancel</button></form>
@@ -258,7 +261,8 @@
     </footer>
   </section>
 </div>
+<div id="hover-tip" popover="manual" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="app.js"></script>
+<script type="module" src="./main.ts"></script>
 </body>
 </html>

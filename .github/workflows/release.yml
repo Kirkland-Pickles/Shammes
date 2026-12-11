@@ -2,117 +2,57 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag
-        required: true
-        type: string
 
 permissions:
   contents: read
 
+concurrency: release
+
 jobs:
   build:
-    runs-on: windows-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-          cache: npm
-
-      - name: Check release version
-        id: version
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
-        shell: pwsh
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $lock = Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable
-          if ($lock.version -ne $version -or $lock.packages[''].version -ne $version) {
-            throw "package.json and package-lock.json versions differ."
-          }
-          if ($env:RELEASE_TAG -cne "v$version") {
-            throw "Release tag must be v$version."
-          }
-          "version=$version" >> $env:GITHUB_OUTPUT
-
-      - name: Install dependencies
-        run: npm.cmd ci
-
-      - name: Run tests
-        run: npm.cmd test
-
-      - name: Build installer
-        run: npm.cmd run build
-
-      - name: Prepare release files
-        id: files
-        env:
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
-        shell: pwsh
-        run: |
-          $name = "Shammes-windows-x64-$env:RELEASE_VERSION"
-          $installer = Get-Item -LiteralPath "dist/$name.exe" -ErrorAction Stop
-          $portable = Get-Item -LiteralPath "dist/$name.zip" -ErrorAction Stop
-
-          "installer=$($installer.Name)" >> $env:GITHUB_OUTPUT
-          "portable=$($portable.Name)" >> $env:GITHUB_OUTPUT
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-files
-          path: |
-            dist/${{ steps.files.outputs.installer }}
-            dist/${{ steps.files.outputs.portable }}
-          if-no-files-found: error
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/test.yml
+    with:
+      release: true
 
   attest:
     needs: build
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
       attestations: write
       artifact-metadata: write
-
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-files
           path: dist
-
-      - name: Attest release files
-        uses: actions/attest@v4
+      - uses: actions/attest@v4
         with:
           subject-path: dist/*
 
   publish:
-    needs: attest
-    runs-on: windows-latest
+    needs: [build, attest]
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
         with:
           name: release-files
           path: dist
-
-      - name: Create GitHub release
+      - name: Publish tested version
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
-        shell: pwsh
         run: |
-          $assets = @(Get-ChildItem -LiteralPath "dist" -File | ForEach-Object { $_.FullName })
-
-          gh release create $env:RELEASE_TAG @assets `
-            --repo $env:GITHUB_REPOSITORY `
-            --target $env:GITHUB_SHA `
-            --title "Shammes $env:RELEASE_TAG" `
-            --notes "Built and published by GitHub Actions."
+          set -euo pipefail
+          tag="v$VERSION"
+          name="dist/Shammes-windows-x64-$VERSION"
+          test -s "$name.exe" && test -s "$name.zip" || exit 1
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git push origin "$GITHUB_SHA:refs/tags/$tag"
+          gh release create "$tag" "$name.exe" "$name.zip" --verify-tag --title "Shammes $tag" --generate-notes

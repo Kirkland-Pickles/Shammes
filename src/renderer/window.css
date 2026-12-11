@@ -1,0 +1,9 @@
+.title-row .brand { pointer-events: none; }
+.window-controls { position:absolute; top:0; right:0; display:flex; height:38px; }
+.window-controls button { width:46px; border:0; border-radius:0; background:transparent; color:inherit; padding:0; display:grid; place-items:center; }
+.window-controls button:hover { background:color-mix(in srgb, currentColor 9%, transparent); }
+.window-controls button:last-child:hover { background:#c42b1c; color:white; }
+.window-controls button::before { font:10px "Segoe Fluent Icons", "Segoe MDL2 Assets"; content:"\e921"; }
+.window-controls button:nth-child(2)::before { content:"\e922"; }
+.window-controls button[aria-label="Restore"]::before { content:"\e923"; }
+.window-controls button:last-child::before { content:"\e8bb"; }

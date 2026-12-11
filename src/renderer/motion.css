@@ -1,0 +1,63 @@
+@media (prefers-reduced-motion: no-preference) {
+  #desktop-destination::after { transition: transform 190ms var(--ease), width 190ms var(--ease); }
+  .page.on { animation: change-page 260ms var(--ease); }
+  @keyframes change-page {
+    from { opacity: .58; transform: translateX(calc(var(--slide, 0px) * 2)); }
+  }
+  #layout::before { transition: transform 195ms var(--ease); }
+  #preferences summary .icon { transition: rotate 240ms var(--ease); }
+  #preferences[open] summary .icon { rotate: 45deg; }
+  #page-nav .search-field { transition: background-color 160ms ease, box-shadow 170ms ease; }
+  #page-nav .search-field:focus { background: var(--bg); box-shadow: 0 0 0 3px var(--selection); }
+  .thumb-peek {
+    transform: translateY(4px); transition: opacity 140ms ease, transform 190ms var(--ease);
+  }
+  .thumb:is(:hover,:focus-within) .thumb-peek { transform: none; }
+  .game-cover, .wallpaper-card img { transition: transform 310ms var(--ease); }
+  .game-open:is(:hover,:focus-visible) .game-cover, .wallpaper-card:is(:hover,:focus-visible) img { transform: scale(1.045); }
+  .review-row img { transition: opacity 170ms ease, transform 190ms var(--ease); }
+  .review-row input:not(:checked) + img { opacity: .55; transform: scale(.9); }
+  #art-preview-image:not([hidden]) { animation: inspect 180ms var(--ease); }
+  @keyframes inspect { from { opacity: .45; scale: .97; } }
+
+  #layout button, #library-tools > button, #preferences summary, .review-row,
+  .switch-track, .launcher-candidates > summary::after {
+    transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease, transform 150ms var(--ease);
+  }
+  .game-card-row { transition: border-color 120ms ease; }
+  [data-layout="list"] .game-card-row { transition: background-color 120ms ease; }
+  .switch-track::after { transition: transform 155ms var(--ease), background-color 120ms ease; }
+  .game-open, .thumb-select, .wallpaper-card, .manage-preview-open {
+    transition: transform 155ms var(--ease), border-color 120ms ease;
+  }
+  [data-layout="grid"] .game-open:hover, .thumb-select:hover, .wallpaper-card:hover, .manage-preview-open:hover {
+    transform: translateY(-2px);
+  }
+  :is(.game-open, .thumb-select, .wallpaper-card, .manage-preview-open, .btn, #layout button, #library-tools > button):active:not(:disabled) {
+    transform: scale(.98); transition-duration: 70ms;
+  }
+  button.btn { transition: transform 130ms var(--ease), background-color 130ms ease, border-color 130ms ease, color 130ms ease; }
+  #btn-add { transition: opacity 230ms ease-in-out, background-color 130ms ease, transform 130ms var(--ease); }
+  .thumb.picked .thumb-select::after, .tab.on::after { animation: mark-choice 160ms var(--ease); }
+  @keyframes mark-choice { from { opacity: 0; scale: .45 1; } }
+
+  #preferences[open] #preferences-panel, #art-filters[open] .filter-popover, .choice-list, #art-url-entry,
+  #confirm-box, #art-preview, #library-setup, #hover-tip:popover-open { animation: reveal 150ms var(--ease); }
+  @keyframes reveal { from { opacity: 0; translate: 0 -5px; } }
+  #bottomdock { transition: height 180ms var(--ease), padding-block 180ms var(--ease); }
+  #btn-refresh:disabled .icon { animation: spin 1s linear infinite; }
+  @keyframes spin { to { rotate: 1turn; } }
+
+  dialog {
+    opacity: 0; translate: 0 5px;
+    transition: opacity 110ms ease, translate 110ms ease, display 110ms allow-discrete, overlay 110ms allow-discrete;
+  }
+  dialog:not([open]) { pointer-events: none; }
+  dialog[open] { opacity: 1; translate: none; transition-duration: 175ms; transition-timing-function: var(--ease); }
+  dialog::backdrop { opacity: 0; transition: opacity 130ms ease, display 130ms allow-discrete, overlay 130ms allow-discrete; }
+  dialog[open]::backdrop { opacity: 1; }
+  @starting-style {
+    dialog[open] { opacity: 0; translate: 0 8px; }
+    dialog[open]::backdrop { opacity: 0; }
+  }
+}

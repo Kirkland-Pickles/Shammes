@@ -4,6 +4,8 @@
 !define MUI_UNABORTWARNING
 
 !ifndef BUILD_UNINSTALLER
+  !include WordFunc.nsh
+  !define WEBVIEW2_KEY "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
   Var desktopShortcut
   Var desktopCheckbox
   Var desktopScope
@@ -16,6 +18,34 @@
   !define isNoDesktopShortcut `"" skipDesktopShortcut ""`
 
   !macro customHeader
+  Function checkWebView2
+    ReadRegStr $0 HKLM32 "${WEBVIEW2_KEY}" pv
+    ${VersionCompare} "$0" "0.0.0.0" $1
+    ${If} $1 != 1
+      ReadRegStr $0 HKCU "${WEBVIEW2_KEY}" pv
+      ${VersionCompare} "$0" "0.0.0.0" $1
+    ${EndIf}
+  FunctionEnd
+
+  Section -WebView2
+    Call checkWebView2
+    ${If} $1 != 1
+      InitPluginsDir
+      DetailPrint "Installing Microsoft Edge WebView2 Runtime..."
+      inetc::get /SILENT "https://go.microsoft.com/fwlink/p/?LinkId=2124703" "$PLUGINSDIR\WebView2Setup.exe" /END
+      Pop $0
+      ${If} $0 == "OK"
+        ExecWait '"$PLUGINSDIR\WebView2Setup.exe" /silent /install' $0
+        Call checkWebView2
+      ${EndIf}
+      ${If} $1 != 1
+        MessageBox MB_OK|MB_ICONSTOP "Could not install Microsoft Edge WebView2 Runtime. Check your connection and try again." /SD IDOK
+        SetErrorLevel 1
+        Abort
+      ${EndIf}
+    ${EndIf}
+  SectionEnd
+
   Function readDesktopChoice
     ${If} $desktopScope == $installMode
       Return

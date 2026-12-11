@@ -1,0 +1,13 @@
+{
+  "origins": ["Assassin's Creed Origins",582160],
+  "odyssey": ["Assassin's Creed Odyssey",812140],
+  "valhalla": ["Assassin's Creed Valhalla",null],
+  "mirage": ["Assassin's Creed Mirage",null],
+  "shadows": ["Assassin's Creed Shadows",null],
+  "unity": ["Assassin's Creed Unity",null],
+  "syndicate": ["Assassin's Creed Syndicate",null],
+  "blackflag": ["Assassin's Creed IV: Black Flag",null],
+  "rogue": ["Assassin's Creed Rogue",null],
+  "liberation": ["Assassin's Creed Liberation",null],
+  "revelations": ["Assassin's Creed Revelations",null]
+}

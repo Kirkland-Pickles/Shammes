@@ -1,0 +1,31 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Shammes",
+  "version": "../package.json",
+  "identifier": "com.libshammes.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run frontend",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist/ui"
+  },
+  "app": {
+    "windows": [{
+      "title": "Shammes",
+      "width": 1280, "height": 830,
+      "minWidth": 1060, "minHeight": 660,
+      "decorations": false,
+      "dragDropEnabled": false
+    }],
+    "security": {
+      "capabilities": [{
+        "identifier": "main",
+        "windows": ["main"],
+        "permissions": ["core:event:default", "core:window:allow-start-dragging",
+          "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-internal-toggle-maximize",
+          "core:window:allow-is-maximized", "core:window:allow-close"]
+      }]
+    }
+  },
+  "bundle": { "active": false, "icon": ["../src/assets/app-icon.ico"] }
+}
