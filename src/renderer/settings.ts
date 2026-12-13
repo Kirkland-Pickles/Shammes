@@ -125,7 +125,7 @@ export function keyEntry(provider: string, url: string) {
   const entry = document.createElement('div');
   entry.className = 'key-entry';
   entry.innerHTML = `<div class="key-field"><input type="password" data-r="key" aria-label="${provider} API key" placeholder="paste key…" autocomplete="off">
-    <button type="button" class="btn sm key-eye" aria-label="Show API key" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div>
+    <button type="button" class="key-eye" aria-label="Show API key" aria-pressed="false"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div>
     <button type="button" class="btn sm" data-r="get">Get key</button>`;
   const input = $('input', entry);
   const eye = $('.key-eye', entry);

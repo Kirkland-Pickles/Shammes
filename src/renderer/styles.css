@@ -29,7 +29,6 @@
 .review-cover { width: 36px; height: 50px; object-fit: contain; }
 #page-review { flex: 1; min-height: 0; }
 
-.key-eye { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; }
 #preferences .icon, .key-eye .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 #page-review, .library-dialog, #steam-setup, #wallpaper-options { position: fixed; inset: 0; margin: auto; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--fg); width: min(620px, 90vw); max-height: 86vh; }
 #wallpaper-options { width: min(424px, 90vw); }
@@ -93,8 +92,12 @@
 #theme-cycle { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; margin: 0; }
 .key-entry { display: flex; align-items: center; gap: 8px; }
 .key-field { position: relative; flex: 1; min-width: 0; }
-.key-field input { width: 100%; padding-right: 38px; }
-.key-field .key-eye { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); width: 28px; height: 28px; border: 0; background: transparent; }
+.key-field input[data-r="key"] { width: 100%; padding-right: 38px; }
+.key-field input::-ms-reveal { display: none; }
+.key-eye {
+  position: absolute; inset: 0 4px 0 auto; margin: auto; display: grid; place-items: center;
+  width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; background: transparent;
+}
 .key-field .key-eye[aria-pressed="true"] { color: var(--accent); }
 #art-modal { min-height: 0; max-height: calc(100dvh - 32px); }
 #art-overlay { padding: 16px; }
@@ -202,7 +205,6 @@
 
 .key-eye .eye-slash { visibility: hidden; }
 .key-eye[aria-pressed="true"] .eye-slash { visibility: visible; }
-.key-eye .icon { width: 20px; height: 20px; stroke-linecap: round; stroke-width: 1.65; }
 
 #settings-cards > .card { border-top: 0; padding: 0; }
 #statusbar { gap: 10px; border-top: 1px solid var(--line); background: var(--panel); }
