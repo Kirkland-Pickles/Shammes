@@ -83,7 +83,15 @@ fn position_bytes(batch: &Batch, file: &Path, position: &Value) -> Result<Vec<u8
             .cloned()
             .unwrap_or_default();
         for key in ["nWidthPct", "nHeightPct"] {
-            old.entry(key).or_insert(json!(50));
+            if let Some(size) = position.get(key) {
+                ensure!(
+                    size.as_f64().is_some_and(|n| n > 0.0 && n <= 100.0),
+                    "Invalid logo size."
+                );
+                old.insert(key.into(), size.clone());
+            } else {
+                old.entry(key).or_insert(json!(50));
+            }
         }
         old.insert("pinnedPosition".into(), json!(pinned));
         obj.insert("logoPosition".into(), json!(old));

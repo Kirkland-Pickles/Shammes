@@ -7,6 +7,7 @@ import { rowPayload } from './steam-apply.ts';
 import { desktopIconPreview, localArtPreview, renderDesktopIconChoices } from './windows-view.ts';
 import { defaultPickerFilters, pickerFilters, artworkCacheKey, renderArtFilters } from './art-filters.ts';
 import { ART_PAGE_SIZE, modalTabs, artStatus, renderArtTabs, closeArtPreview } from './art-dialog.ts';
+import { dragLogo } from './logo-position.ts';
 import { openArtPreview } from './art-preview.ts';
 
 export async function loadArtTabs(more = false) {
@@ -16,8 +17,9 @@ export async function loadArtTabs(more = false) {
     if (m.preview) closeArtPreview();
     m.previewReturn = null;
     $('.thumbScroll').scrollTop = 0;
+    previewPair(m);
   }
-  if (m.tab === 'manage') { await renderArtManage(); return; }
+  if (m.tab === 'manage') return renderArtManage(m);
   if (!S.cfg.api_key) {
     const kind = m.tab, appid = m.steamId;
     const image = appid ? await stockArtwork(m, kind) : null;
@@ -93,56 +95,128 @@ async function stockArtwork(m: PickerState, kind: ArtworkKind) {
   return m.stock[kind];
 }
 
-async function renderArtManage() {
-  const m = S.modal;
+function currentArtwork(m: PickerState, kind: ArtworkKind) {
+  if (m.row.source === 'desktop') return null;
+  return m.current[kind] ||= window.api.artCurrent({ row: rowPayload(m.row), kind }).catch((): null => null);
+}
+
+async function chosenArtwork(m: PickerState, kind: ArtworkKind): Promise<Artwork> {
+  const choice = m.sel[kind];
+  if (m.row.source === 'desktop') {
+    if (choice?.exeIcon) return { url: await window.api.desktopIcon(m.row.exe).catch((): null => null) };
+    if (choice?.file || choice?.url || choice?.thumb) return choice;
+    return { url: await desktopIconPreview(m.row).catch((): null => null) };
+  }
+  if (choice?.reset) return stockArtwork(m, kind);
+  if (!choice?.appliedFile && (choice?.file || choice?.url)) return choice;
+  return await currentArtwork(m, kind) || choice;
+}
+
+async function loadThumbnail(image: HTMLImageElement, art: Artwork) {
+  if (art.thumb && art.thumb !== art.url) {
+    image.src = art.thumb;
+    try { return await image.decode(); }
+    catch (error) { if (!art.url && !art.file) throw error; }
+  }
+  image.src = art.url || (art.file && await localArtPreview(art.file)) || '';
+  await image.decode();
+}
+
+async function previewPair(m: PickerState) {
+  const toggle = $('#art-pair');
+  const grid = $('#art-grid');
+  toggle.hidden = true;
+  grid.classList.remove('paired');
+  grid.style.removeProperty('--companion');
+  const tab = m.tab;
+  if (tab !== 'hero' && tab !== 'logo') return;
+  const other = tab === 'hero' ? 'logo' : 'hero';
+  const choice = m.sel[other], stock = m.stock;
+  const image = new Image();
+  try {
+    const art = await chosenArtwork(m, other);
+    if (!art) return;
+    const thumb = art.file && !art.thumb ? await window.api.artThumbnail(art.file).catch((): null => null) : null;
+    await loadThumbnail(image, thumb ? { ...art, thumb } : art);
+  } catch { return; }
+  if (m !== S.modal || tab !== m.tab || choice !== m.sel[other] || stock !== m.stock) return;
+  const input = $('input', toggle);
+  input.onchange = () => grid.classList.toggle('paired', input.checked);
+  grid.classList.toggle('paired', input.checked);
+  grid.style.setProperty('--companion', `url(${JSON.stringify(image.src)})`);
+  $('.switch-label', toggle).textContent = other === 'logo' ? 'Show logo' : 'Show background';
+  toggle.hidden = false;
+}
+
+function renderArtManage(m: PickerState) {
   m.moreObserver?.disconnect();
   closeArtPreview();
   const grid = $('#art-grid');
   grid.replaceChildren();
   grid.dataset.kind = 'manage';
   artStatus('');
-  await Promise.all(modalTabs().filter((tab): tab is [ArtworkKind, string] => tab[0] !== 'manage').map(async ([kind, label]) => {
+  const desktop = m.row.source === 'desktop';
+  const preview = document.createElement('div');
+  preview.className = 'steam-preview';
+  if (!desktop) grid.append(preview);
+  for (const [kind, label] of modalTabs()) {
+    if (kind === 'manage') continue;
     const cell = document.createElement('div');
     cell.className = 'manage-artwork';
-    cell.innerHTML = `<strong>${label}</strong><div class="manage-preview"><button type="button" class="manage-preview-open" aria-label="View full ${esc(label.toLowerCase())} image" hidden><img alt=""></button></div><span class="muted small">Loading…</span>
+    cell.innerHTML = `<strong>${label}</strong><div class="manage-preview"></div><span class="muted small"></span>
       <div class="row"><button class="btn sm" data-manage="change">Change</button><button class="text-btn" data-manage="restore">${m.row.source !== 'desktop' && (m.row.source === 'steam' || m.row.inSteam) ? 'Restore default' : 'Clear selection'}</button></div>`;
+    let layer: HTMLElement;
+    if (kind === 'grid' || kind === 'hero' || kind === 'logo') {
+      layer = document.createElement('div');
+      layer.className = 'manage-preview';
+      layer.dataset.kind = kind;
+      if (kind !== 'hero') layer.dataset.title = m.row.display;
+      preview.append(layer);
+    }
     grid.appendChild(cell);
     $('[data-manage="change"]', cell).onclick = () => { m.tab = kind; renderArtTabs(); renderArtFilters(); loadArtTabs(); };
-    $('[data-manage="restore"]', cell).hidden = m.row.source === 'desktop';
-    $('[data-manage="restore"]', cell).onclick = () => {
+    const refresh = () => renderManageImage(m, kind, label, cell, layer);
+    const restore = $('[data-manage="restore"]', cell);
+    restore.hidden = desktop;
+    restore.onclick = () => {
       restoreArtKind(kind);
-      $('span', cell).textContent = m.sel[kind]?.reset ? 'Default artwork will be restored.' : 'Selection cleared.';
-      renderArtTabs();
+      refresh();
     };
-    const choice = m.sel[kind];
-    const current = m.row.source === 'desktop' ? {
-      url: choice?.file ? await localArtPreview(choice.file).catch((): null => null)
-        : choice?.url || choice?.thumb || await desktopIconPreview(m.row).catch((): null => null),
-      thumb: choice?.file ? undefined : choice?.thumb,
-    }
-      : choice?.reset ? await stockArtwork(m, kind)
-      : choice?.file || choice?.url ? choice : await window.api.artCurrent({ row: rowPayload(m.row), kind }).catch((): null => null);
-    if (S.modal !== m || m.tab !== 'manage' || !cell.isConnected) return;
-    const caption = $('span', cell);
-    const description = choice?.reset ? 'Default artwork will be restored.'
-      : choice && !choice.appliedFile ? 'Selected artwork' : current ? 'Current artwork' : 'No custom artwork';
-    caption.textContent = current ? 'Loading preview…' : description;
-    if (current) {
-      const image = $('img', cell);
-      const button = $('.manage-preview-open', cell);
-      image.onload = () => { button.hidden = false; caption.textContent = description; };
-      image.onerror = () => {
-        if (current.url && image.getAttribute('src') !== current.url) {
-          image.src = current.url;
-          return;
-        }
-        button.hidden = true;
-        caption.textContent = 'Preview could not load.';
-      };
-      button.onclick = () => openArtPreview(current.file || current.url ? current : { url: image.src }, button, kind);
-      image.src = current.thumb || current.url || await localArtPreview(current.file).catch((): null => null) || '';
-    }
-  }));
+    refresh();
+  }
+}
+
+async function renderManageImage(m: PickerState, kind: ArtworkKind, label: string, cell: HTMLElement, layer?: HTMLElement) {
+  const slot = $('.manage-preview', cell);
+  const caption = $('span', cell);
+  layer?.replaceChildren();
+  slot.innerHTML = `<button type="button" class="manage-preview-open" aria-label="View full ${esc(label.toLowerCase())} image" hidden><img alt=""></button>`;
+  const button = $('button', slot);
+  const image = $('img', slot);
+  caption.textContent = 'Loading…';
+  const choice = m.sel[kind];
+  const current = await chosenArtwork(m, kind);
+  if (S.modal !== m || m.tab !== 'manage' || !button.isConnected) return;
+  const description = choice?.reset ? 'Default artwork will be restored.'
+    : choice && !choice.appliedFile ? 'Selected artwork' : current ? 'Current artwork' : 'No custom artwork';
+  caption.textContent = current ? 'Loading preview…' : description;
+  if (!current) return;
+  try { await loadThumbnail(image, current); }
+  catch {
+    if (button.isConnected) caption.textContent = 'Preview could not load.';
+    return;
+  }
+  if (S.modal !== m || !button.isConnected) return;
+  const open = (trigger: HTMLElement) => openArtPreview(current.file || current.url ? current : { url: image.src }, trigger, kind);
+  button.onclick = () => open(button);
+  button.hidden = false;
+  if (layer) {
+    const copy = button.cloneNode(true) as HTMLButtonElement;
+    if (kind === 'logo') dragLogo(m, copy, image.naturalWidth / image.naturalHeight);
+    else copy.onclick = () => open(copy);
+    layer.replaceChildren(copy);
+  }
+  caption.textContent = description;
 }
 
 export function isPicked(kind: ArtworkTab, item: Artwork) {
@@ -197,7 +271,7 @@ function renderArtGrid(loading = false, start = 0) {
   }
   if (m.row.source === 'desktop') handleAction('Icon preview', renderDesktopIconChoices)();
   else {
-    m.current[kind] ||= window.api.artCurrent({ row: rowPayload(m.row), kind }).catch((): null => null);
+    currentArtwork(m, kind);
     stockArtwork(m, kind);
     handleAction('Artwork preview', renderArtChoice)();
   }

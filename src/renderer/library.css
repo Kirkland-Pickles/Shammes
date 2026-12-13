@@ -9,8 +9,6 @@
 .library-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex: 0 0 auto; }
 .library-apply { width: var(--primary-width); flex: 0 0 var(--primary-width); }
 .check { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 9pt; cursor: pointer; }
-#art-logo-position { flex-wrap: wrap; padding: 10px 0; }
-#art-logo-position .logo-position-control { display: flex; align-items: center; gap: 6px; }
 .launcher-editor { border-top: 1px solid var(--line); padding: 14px 0; }
 .fld { display: block; margin-top: 9px; }
 .fld > span, .field-label { display: block; margin-bottom: 5px; color: var(--muted); font-size: 8.5pt; }

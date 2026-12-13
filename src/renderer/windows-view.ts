@@ -114,15 +114,15 @@ export function renderDesktopGameSettings(row: DesktopRow) {
 export async function renderDesktopIconChoices() {
   const m = S.modal;
   if (m.row.source !== 'desktop') return;
-  const exe = await window.api.desktopIcon(m.row.exe).catch((): null => null);
-  if (S.modal !== m) return;
   const slot = $('#art-stock');
+  const exe = await window.api.desktopIcon(m.row.exe).catch((): null => null);
+  if (S.modal !== m || !slot.isConnected) return;
   slot.hidden = !exe;
   slot.replaceChildren(...(exe ? [artThumb({ url: exe, width: 256, height: 256 }, 'Executable icon', { exeIcon: true, current: !m.row.icon })] : []));
   const choice = m.row.iconChoice;
   const url = choice?.file ? await localArtPreview(choice.file).catch((): null => null) : choice?.url
     || (m.row.icon ? await desktopIconPreview(m.row).catch((): null => null) : null);
-  if (S.modal !== m || !url || choice?.exeIcon) return;
+  if (S.modal !== m || !slot.isConnected || !url || choice?.exeIcon) return;
   const current = $('#art-choice');
   current.hidden = false;
   current.replaceChildren(artThumb({ ...choice, url, width: 256, height: 256 }, 'Current icon', choice || { current: true, keepIcon: true }));

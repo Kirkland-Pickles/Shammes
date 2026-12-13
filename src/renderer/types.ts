@@ -26,7 +26,7 @@ export type ArtworkSet = Partial<Record<ArtworkKind, Artwork>>;
 export type KindFilters = Partial<Record<'styles' | 'mimes' | 'dimensions', string[]>>;
 export type ContentFilters = Partial<Record<'static' | 'animated' | 'untagged' | 'nsfw' | 'humor' | 'epilepsy', boolean>>;
 export type ArtworkFilters = KindFilters & ContentFilters;
-export type LogoPosition = { pinnedPosition: string; width?: number; height?: number } | null;
+export type LogoPosition = { pinnedPosition: string; nWidthPct?: number; nHeightPct?: number } | null;
 export type Dimensions = { width: number; height: number };
 export type GameMatch = { id: number; name: string };
 

@@ -7,7 +7,7 @@
 <title>Shammes</title>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body spellcheck="false">
 <svg class="icon-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 1 7M20 3v5h-5"/></symbol>
   <symbol id="i-preview" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -205,11 +205,8 @@
       <div class="art-id-advanced"><label class="muted" for="art-id">Game ID</label><input id="art-id" type="text" inputmode="numeric" aria-label="SteamGridDB game ID"></div>
     </div>
     <div class="art-toolbar"><div class="tabs" id="art-tabs" role="tablist" aria-label="Artwork types"></div>
+    <label id="art-pair" class="installed-toggle" hidden><input type="checkbox" role="switch" checked><span class="switch-track" aria-hidden="true"></span><span class="switch-label"></span></label>
     <details id="art-filters"><summary>Filters</summary><div class="filter-popover"><div class="filter-fields" id="art-filter-fields"></div><footer class="filter-actions"><button id="art-filter-reset" class="text-btn small" type="button">Reset filters</button></footer></div></details></div>
-    <div id="art-logo-position" class="row" hidden>
-      <div class="logo-position-control"><span>Logo position</span><input id="art-logo-anchor" type="hidden"><span class="logo-anchors" role="group" aria-label="Logo position"><button class="btn sm" data-logo-anchor="UpperLeft">Top left</button><button class="btn sm" data-logo-anchor="UpperCenter">Top center</button><button class="btn sm" data-logo-anchor="CenterCenter">Center</button><button class="btn sm" data-logo-anchor="BottomLeft">Bottom left</button><button class="btn sm" data-logo-anchor="BottomCenter">Bottom center</button></span></div>
-      <button id="art-logo-reset" class="btn sm" type="button">Reset position</button>
-    </div>
     <div class="thumbScroll">
       <div id="art-grid"></div>
       <section id="game-settings" hidden aria-labelledby="game-settings-title">

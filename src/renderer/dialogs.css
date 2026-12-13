@@ -91,7 +91,7 @@
 .preview-image-wrap.dragging { cursor: grabbing; }
 #art-preview-image { display: block; }
 #art-preview-image.loading { max-width: 75vw; max-height: 55vh; }
-#art-modal:has(#art-preview:not([hidden])) :is(.modal-search, .art-toolbar, #art-status, #art-logo-position, #art-key-notice, #art-url-entry, #art-url, #art-file, #art-clear, #art-view-full) { display: none; }
+#art-modal:has(#art-preview:not([hidden])) :is(.modal-search, .art-toolbar, #art-status, #art-key-notice, #art-url-entry, #art-url, #art-file, #art-clear, #art-view-full) { display: none; }
 #art-url-entry { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 #art-url-entry[hidden] { display: none !important; }
 #art-url-entry .fld { flex: 1; margin: 0; }

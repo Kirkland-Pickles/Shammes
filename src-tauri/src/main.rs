@@ -153,6 +153,18 @@ fn run() -> Result<()> {
             }
         }))
         .setup(|app| {
+            app.get_webview_window("main")
+                .context("Missing main window")?
+                .with_webview(|view| unsafe {
+                    let result = view
+                        .controller()
+                        .CoreWebView2()
+                        .and_then(|webview| webview.Settings())
+                        .and_then(|settings| settings.SetAreDefaultContextMenusEnabled(false));
+                    if let Err(error) = result {
+                        eprintln!("Could not disable browser menus: {error}");
+                    }
+                })?;
             app.manage(Settings::load()?);
             std::thread::spawn(update::reclaim_finished_helpers);
             Ok(())

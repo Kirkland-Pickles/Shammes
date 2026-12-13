@@ -9,7 +9,7 @@ import type { GameCard } from './game-cards.ts';
 import { renderRows } from './steam-library.ts';
 import { doClear, doRemoveFromSteam, doPruneMissing } from './steam-apply.ts';
 import { wireDesktop } from './windows-view.ts';
-import { openArtModal, closeArtModal, renderLogoPosition, artStatus, renderArtTabs, closeArtPreview } from './art-dialog.ts';
+import { openArtModal, closeArtModal, artStatus, renderArtTabs, closeArtPreview } from './art-dialog.ts';
 import { openArtPreview, wireArtPreview } from './art-preview.ts';
 import { openWallpaperOptions, wireWallpaperOptions } from './wallpaper.ts';
 import { loadArtTabs, restoreArtKind, artSearch, artLoadId } from './art-choices.ts';
@@ -177,18 +177,6 @@ export function wireToolbar() {
     $('#preferences').open = true;
     $('#settings-cards [data-r="key"]')?.focus();
   });
-  $$('[data-logo-anchor]').forEach(button => {
-    button.onclick = () => {
-      const input = $('#art-logo-anchor');
-      input.value = button.dataset.logoAnchor;
-      input.dispatchEvent(new Event('change'));
-      renderLogoPosition();
-    };
-  });
-  $('#art-logo-anchor').addEventListener('change', () => {
-    S.modal.logoPosition = { pinnedPosition: $('#art-logo-anchor').value };
-  });
-  $('#art-logo-reset').addEventListener('click', () => { S.modal.logoPosition = null; renderLogoPosition(); });
   let artOverlayPressed = false;
   $('#art-overlay').addEventListener('mousedown', e => { artOverlayPressed = (e.target as HTMLElement).id === 'art-overlay'; });
   $('#art-overlay').addEventListener('click', e => {

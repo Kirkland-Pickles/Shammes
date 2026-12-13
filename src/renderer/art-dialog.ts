@@ -1,3 +1,4 @@
+import { renderLogoPosition } from './logo-position.ts';
 import { pendingArtwork } from './identity.ts';
 import { desktopEditFields } from './windows-library.ts';
 import type { ArtworkTab, GameRow, PickerState } from './types.ts';
@@ -30,10 +31,14 @@ function animateArtModal(open: boolean) {
   const transform = overlay.hidden || reduced ? 'scale(.94)' : getComputedStyle(modal).transform;
   overlay.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
   overlay.inert = !open;
-  if (reduced) {
+  const finish = () => {
     overlay.hidden = !open;
-    return;
-  }
+    if (open) return;
+    $('#art-tabs').replaceChildren();
+    $('#art-grid').replaceChildren();
+    $('#art-grid').style.removeProperty('--companion');
+  };
+  if (reduced) return finish();
   overlay.hidden = false;
   const card = S.modal?.returnFocus?.closest('.game-card-row')?.getBoundingClientRect();
   if (open) modal.style.transformOrigin = card
@@ -51,7 +56,7 @@ function animateArtModal(open: boolean) {
   finished.then(() => clearTimeout(timer));
   Promise.race([finished, fallback]).then(() => {
     if (motion !== artModalMotion) return;
-    overlay.hidden = !open;
+    finish();
     animations.forEach(animation => animation.cancel());
   });
 }
@@ -68,12 +73,13 @@ export async function openArtModal(row: GameRow, focusKind?: ArtworkTab) {
     current: {},
     stock: {},
     sel: { ...(row.art || {}) },
-    initialLogoPosition: row.source === 'desktop' ? undefined : row.logoPosition,
+    logoPosition: row.source === 'desktop' ? undefined : row.logoPosition,
     finderClicks: 0,
     typeFilters: {},
     games: [],
   };
   $('#art-filters').open = false;
+  $<HTMLInputElement>('#art-pair input').checked = true;
   $('#art-title').textContent = row.display;
   $('.thumbScroll').scrollTop = 0;
   const desktop = row.source === 'desktop';
@@ -110,9 +116,9 @@ export async function openArtModal(row: GameRow, focusKind?: ArtworkTab) {
   if (row.source !== 'desktop') {
     const m = S.modal;
     window.api.artLogoPosition(rowPayload(row)).then(position => {
-      if (S.modal !== m || m.logoPosition !== undefined || row.logoPosition !== undefined) return;
+      if (S.modal !== m) return;
       m.initialLogoPosition = position;
-      renderLogoPosition();
+      renderLogoPosition(m);
     }).catch(e => log(`Logo position: ${e.message}`));
   }
   const focusTarget = S.modal.tab === 'manage' ? $('#game-settings-title') : $('#art-q');
@@ -145,14 +151,13 @@ export function artworkSelectionChanged(modal: PickerState) {
 export async function closeArtModal(save: boolean, remind = false) {
   const m = S.modal;
   if (!m || m.applying) return;
+  const pendingArt = m.logoPosition !== undefined || Object.keys(pendingArtwork(m.sel)).length > 0;
   if (save && m.row.source !== 'desktop') {
     m.applying = true;
     $('#art-modal').inert = true;
     try {
       if (m.row.source !== 'steam' && (m.row.source === 'folder' || m.row.managed) && steamLauncherChanged(m.row) && !await saveSteamLauncher()) return;
-      await saveSteamDrafts([{ ...m.row, art: m.sel,
-        logoPosition: m.logoPosition !== undefined ? m.logoPosition : m.row.logoPosition,
-        pendingArt: m.logoPosition !== undefined || m.row.logoPosition !== undefined || Object.keys(pendingArtwork(m.sel)).length > 0,
+      await saveSteamDrafts([{ ...m.row, art: m.sel, logoPosition: m.logoPosition, pendingArt,
         sgdbId: m.sgdbId, sgdbName: m.games.find(game => game.id === m.sgdbId)?.name || m.row.sgdbName }]);
     } catch (error) {
       artStatus(`Choices could not be saved: ${error.message || error}`);
@@ -190,22 +195,14 @@ export async function closeArtModal(save: boolean, remind = false) {
       await savePatch({ sgdb_map: S.cfg.sgdb_map });
     }
     m.row.art = { ...m.sel };
-    if (m.logoPosition !== undefined) { m.row.logoPosition = m.logoPosition; m.row.pendingArt = true; }
-    m.row.pendingArt = m.row.logoPosition !== undefined || Object.keys(pendingArtwork(m.row.art)).length > 0;
+    m.row.logoPosition = m.logoPosition;
+    m.row.pendingArt = pendingArt;
     S.cardArtCache.delete(coverToken(m.row));
     renderRows();
     if (remind && reviewCandidates('library').length) toast('Ready to review');
     log(`'${m.row.display}': artwork selection updated.`);
   }
   restoreArtFocus(m);
-}
-
-export function renderLogoPosition() {
-  const m = S.modal;
-  $('#art-logo-position').hidden = !m || m.row.source === 'desktop' || m.tab !== 'logo';
-  const position = m?.logoPosition !== undefined ? m.logoPosition : m?.initialLogoPosition;
-  $('#art-logo-anchor').value = position?.pinnedPosition || 'BottomLeft';
-  $$('[data-logo-anchor]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.logoAnchor === $('#art-logo-anchor').value)));
 }
 
 function restoreArtFocus(m: PickerState) {
@@ -220,7 +217,7 @@ export function artStatus(t: string) { $('#art-status').textContent = t; }
 export function renderArtTabs() {
   const m = S.modal;
   const host = $('#art-tabs');
-  renderLogoPosition();
+  renderLogoPosition(m);
   $('#game-settings').hidden = m.tab !== 'manage';
   const tabs = modalTabs();
   const previous = host.querySelector('.on');

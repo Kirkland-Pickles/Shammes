@@ -15,7 +15,9 @@
       "width": 1280, "height": 830,
       "minWidth": 1060, "minHeight": 660,
       "decorations": false,
-      "dragDropEnabled": false
+      "browserAcceleratorKeys": false,
+      "generalAutofillEnabled": false,
+      "devtools": false
     }],
     "security": {
       "capabilities": [{

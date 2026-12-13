@@ -119,6 +119,7 @@ fn applies_and_purges_a_mixed_steam_batch_under_one_account() -> Result<()> {
     fs::write(&b_icon, b"other account icon")?;
     let original_cover = fs::read(&grid)?;
     let mut settings = json!({"steam_path": a.root, "steam_user_id": a.user});
+    let position = json!({"pinnedPosition": "UpperLeft", "nWidthPct": 62, "nHeightPct": 45});
     let result = handle(
         "steamAdd",
         &[json!({
@@ -129,7 +130,7 @@ fn applies_and_purges_a_mixed_steam_batch_under_one_account() -> Result<()> {
             "nativeRows": [{
                 "steamAccount": a.scope, "display": "Existing", "appid": id, "source": "shortcut",
                 "art": {"wide": {"file": selected}, "grid": {"file": invalid}, "icon": {"file": selected}},
-                "logoPosition": {"pinnedPosition": "UpperLeft"}
+                "logoPosition": position
             }]
         })],
         &mut settings,
@@ -154,6 +155,8 @@ fn applies_and_purges_a_mixed_steam_batch_under_one_account() -> Result<()> {
     }));
     assert_eq!(fs::read(&b.shortcuts)?, original_vdf);
     let logo_position = a.grid.join(format!("{stem}.json"));
+    let saved: Value = serde_json::from_slice(&fs::read(&logo_position)?)?;
+    assert_eq!(saved["logoPosition"], position);
     let user_logo = b"{\"nVersion\":1,\"logoPosition\":{\"pinnedPosition\":\"BottomCenter\"}}";
     fs::write(&logo_position, user_logo)?;
     let purged = handle(
